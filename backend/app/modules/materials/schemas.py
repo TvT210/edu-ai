@@ -33,6 +33,13 @@ class ChatRequest(BaseModel):
     provider: str | None = None
 
 
+class ShareRequest(BaseModel):
+    """共享设置。范围只允许私有/班级/学科——**不提供公开到互联网的选项**。"""
+
+    scope: str = Field(default="private", pattern="^(private|class|subject)$")
+    target_id: str = Field(default="", max_length=64)
+
+
 # ---------- 响应 ----------
 
 class BlockOut(BaseModel):

@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.auth import CurrentUser, current_user
 from app.core.db import get_session, get_session_factory
 from app.core.errors import AppError, ok
 from app.modules.materials import service
@@ -20,6 +21,7 @@ from app.modules.materials.schemas import (
     MaterialOut,
     SearchHitOut,
     SearchRequest,
+    ShareRequest,
 )
 
 router = APIRouter(prefix="/materials", tags=["资料"])
@@ -36,11 +38,17 @@ async def upload(
     subject: str = Form("通用"),
     visibility: str = Form("private"),
     session: AsyncSession = Depends(get_session),
+    user: CurrentUser = Depends(current_user),
 ):
     """上传资料原件并解析为可引用的文本块。"""
 
     material = await service.create_material(
-        session, file, title=title, subject=subject, visibility=visibility
+        session,
+        file,
+        title=title,
+        subject=subject,
+        visibility=visibility,
+        created_by=user.user_id,
     )
     return ok(
         {
@@ -61,11 +69,14 @@ async def upload(
 async def list_all(
     subject: str | None = None,
     limit: int = 50,
+    include_deleted: bool = False,
     session: AsyncSession = Depends(get_session),
 ):
-    """资料列表。"""
+    """资料列表（软删除的默认不出现）。"""
 
-    materials = await service.list_materials(session, subject=subject, limit=limit)
+    materials = await service.list_materials(
+        session, subject=subject, limit=limit, include_deleted=include_deleted
+    )
     items = [
         MaterialOut(
             id=m.id,
@@ -157,6 +168,50 @@ async def analyses(material_id: str, session: AsyncSession = Depends(get_session
 
     rows = await service.list_analyses(session, material_id)
     return ok([service.analysis_payload(a) for a in rows])
+
+
+@router.post("/{material_id}/share")
+async def share(
+    material_id: str,
+    req: ShareRequest,
+    session: AsyncSession = Depends(get_session),
+    user: CurrentUser = Depends(current_user),
+):
+    """共享资料（范围仅限私有/班级/学科，不提供公开选项）。"""
+
+    result = await service.share_material(
+        session, material_id, scope=req.scope, target_id=req.target_id, user=user
+    )
+    return ok(result)
+
+
+@router.get("/{material_id}/shares")
+async def shares(material_id: str, session: AsyncSession = Depends(get_session)):
+    """共享历史（谁、何时、共享给谁）。"""
+
+    return ok(await service.list_shares(session, material_id))
+
+
+@router.delete("/{material_id}")
+async def delete_material(
+    material_id: str,
+    session: AsyncSession = Depends(get_session),
+    user: CurrentUser = Depends(current_user),
+):
+    """软删除资料（原件与解析结果保留，可恢复）。"""
+
+    return ok(await service.soft_delete_material(session, material_id, user=user))
+
+
+@router.post("/{material_id}/restore")
+async def restore_material(
+    material_id: str,
+    session: AsyncSession = Depends(get_session),
+    user: CurrentUser = Depends(current_user),
+):
+    """恢复被软删除的资料。"""
+
+    return ok(await service.restore_material(session, material_id, user=user))
 
 
 @router.post("/{material_id}/chat")

@@ -29,6 +29,23 @@ class Material(Base):
     visibility: Mapped[str] = mapped_column(String(32), default="private")
     created_by: Mapped[str] = mapped_column(String(64), default="dev")
     status: Mapped[str] = mapped_column(String(32), default="parsed")
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    deleted_by: Mapped[str] = mapped_column(String(64), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class MaterialShare(Base):
+    """共享记录（谁、何时、共享给谁，只增不改）。"""
+
+    __tablename__ = "material_shares"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    material_id: Mapped[str] = mapped_column(
+        String(32), ForeignKey("materials.id"), index=True
+    )
+    scope: Mapped[str] = mapped_column(String(32), default="private")  # private | class | subject
+    target_id: Mapped[str] = mapped_column(String(64), default="")  # 班级 id 或学科名
+    shared_by: Mapped[str] = mapped_column(String(64), default="dev")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
 

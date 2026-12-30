@@ -9,14 +9,28 @@ CREATE TABLE IF NOT EXISTS materials (
     stored_path VARCHAR(512) NOT NULL,
     sha256      VARCHAR(64)  NOT NULL,
     size        INTEGER      NOT NULL DEFAULT 0,
-    visibility  VARCHAR(32)  NOT NULL DEFAULT 'private',
+    visibility  VARCHAR(32)  NOT NULL DEFAULT 'private',   -- private | class | subject | deleted
     created_by  VARCHAR(64)  NOT NULL DEFAULT 'dev',
     status      VARCHAR(32)  NOT NULL DEFAULT 'parsed',
+    deleted_at  TIMESTAMPTZ,                                -- 软删除时间（原件不删）
+    deleted_by  VARCHAR(64)  NOT NULL DEFAULT '',
     created_at  TIMESTAMPTZ  NOT NULL DEFAULT now()
 );
 
 CREATE INDEX IF NOT EXISTS ix_materials_sha256 ON materials (sha256);
 CREATE INDEX IF NOT EXISTS ix_materials_subject ON materials (subject);
+
+-- 共享记录：谁、何时、共享给谁（只增不改，可追溯）
+CREATE TABLE IF NOT EXISTS material_shares (
+    id          VARCHAR(32) PRIMARY KEY,
+    material_id VARCHAR(32) NOT NULL REFERENCES materials (id) ON DELETE CASCADE,
+    scope       VARCHAR(32) NOT NULL DEFAULT 'private',   -- private | class | subject
+    target_id   VARCHAR(64) NOT NULL DEFAULT '',          -- 班级 id 或学科名
+    shared_by   VARCHAR(64) NOT NULL DEFAULT 'dev',
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS ix_material_shares_material ON material_shares (material_id, created_at DESC);
 
 -- 解析出的版面块：AI 结论的引用定位单位
 CREATE TABLE IF NOT EXISTS material_blocks (

@@ -62,8 +62,20 @@
 | POST | `/materials/{id}/chat` | `question`、`top_k`、`provider` | SSE：`progress` / `delta` / `done`（含 `sources`/`citations`）/ `error` | ✅ 已实现 |
 | GET | `/materials/search` | q、subject、top_k | 片段 + 出处定位 | ✅ 已实现 |
 | POST | `/materials/search` | JSON：`q`/`subject`/`top_k` | 同上（与 GET 等价） | ✅ 已实现 |
-| POST | `/materials/{id}/share` | scope: class\|subject | 权限结果 | ⛔ |
-| DELETE | `/materials/{id}` | — | 软删除结果 | ⛔ |
+| POST | `/materials/{id}/share` | `scope`(private\|class\|subject)、`target_id`（班级 id 或学科名） | 共享结果（可见范围、共享人、记录 id） | ✅ 已实现 |
+| GET | `/materials/{id}/shares` | — | 共享历史（谁、何时、共享给谁） | ✅ 已实现 |
+| DELETE | `/materials/{id}` | — | 软删除结果（原件与解析保留，可恢复） | ✅ 已实现 |
+| POST | `/materials/{id}/restore` | — | 恢复结果 | ✅ 已实现 |
+
+**共享与删除约定**
+
+- **未成年人保护**：共享范围只有 `private` / `class` / `subject`，**不提供"公开到互联网"的选项**；
+  共享记录只增不改，可追溯"这份资料被谁共享给了谁"。
+- **原件不可改**：软删除只标记 `deleted_at` + `visibility=deleted`，原件文件与解析结果都保留，
+  `POST /materials/{id}/restore` 可恢复；列表默认过滤已删除的，`GET /materials?include_deleted=1` 才看得到。
+- 权限：只有**上传者本人或教师**能分享/删除他人资料，越权返回 `code=10003`（HTTP 403）。
+- 当前用户（**临时方案**，认证域落地后只改 `backend/app/core/auth.py` 一处）：
+  请求头 `X-Student-Id`（用户标识，缺省 `dev`）、`X-Role`（`student` / `teacher`，缺省 `student`）。
 
 **引用逐字校验（资料不臆造红线）**
 
@@ -289,3 +301,4 @@
 | v0.1.7 | 2026-12-30 | 组卷与题库域落地：题库 CRUD、AI 出题（自检不过不入库）、自检、审题（先审后用）、组卷配比、docx/md 导出 | A |
 | v0.1.8 | 2026-12-30 | 学情域落地：事件采集、掌握度算法（样本不足不给数）、个人画像、班级看板与错因分布、干预建议（教师确认后下发） | A |
 | v0.1.9 | 2026-12-30 | 写明模型接口协议（OpenAI 兼容）与语音服务协议（TTS/ASR）；补本地参考服务（`tools/local_model_server.py`、`tools/local_voice_server.py`）与真实 HTTP 端到端测试 | A |
+| v0.1.10 | 2026-12-30 | 资料域补共享与软删除：`POST /materials/{id}/share`、`GET /materials/{id}/shares`、`DELETE /materials/{id}`（软删）、`POST /materials/{id}/restore`；写明当前用户临时方案（`X-Student-Id` / `X-Role`）与"无公开范围"的未成年人保护约定 | A |

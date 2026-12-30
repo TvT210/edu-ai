@@ -13,6 +13,7 @@ import hashlib
 import json
 import re
 import uuid
+from datetime import datetime, timezone
 from pathlib import Path
 
 from fastapi import UploadFile
@@ -23,7 +24,12 @@ from app.core.config import REPO_ROOT, get_config
 from app.core.errors import AppError, ErrorCode
 from app.modules.ai.moderation import screen_input
 from app.modules.ai.service import ai_call, make_orchestrator
-from app.modules.materials.models import Material, MaterialAnalysis, MaterialBlock
+from app.modules.materials.models import (
+    Material,
+    MaterialAnalysis,
+    MaterialBlock,
+    MaterialShare,
+)
 from app.modules.materials.schemas import (
     CHAT_PROMPT_VERSION,
     CHAT_SYSTEM_PROMPT,
@@ -129,7 +135,13 @@ def _read_text(content: bytes, suffix: str) -> str:
 
 
 async def create_material(
-    session: AsyncSession, file: UploadFile, *, title: str, subject: str, visibility: str
+    session: AsyncSession,
+    file: UploadFile,
+    *,
+    title: str,
+    subject: str,
+    visibility: str,
+    created_by: str = "dev",
 ) -> Material:
     suffix = Path(file.filename or "upload.txt").suffix.lower()
     if suffix not in SUPPORTED_SUFFIXES:
@@ -169,6 +181,7 @@ async def create_material(
         size=len(content),
         visibility=visibility,
         status="parsed",
+        created_by=created_by,
     )
     session.add(material)
     for block in blocks:
@@ -188,11 +201,18 @@ async def create_material(
 
 
 async def list_materials(
-    session: AsyncSession, *, subject: str | None = None, limit: int = 50
+    session: AsyncSession,
+    *,
+    subject: str | None = None,
+    limit: int = 50,
+    include_deleted: bool = False,
 ) -> list[Material]:
     stmt = select(Material).order_by(Material.created_at.desc()).limit(limit)
     if subject:
         stmt = stmt.where(Material.subject == subject)
+    if not include_deleted:
+        # 软删除的默认不出现
+        stmt = stmt.where(Material.deleted_at.is_(None))
     result = await session.execute(stmt)
     return list(result.scalars().all())
 
@@ -327,6 +347,118 @@ def analysis_payload(analysis: MaterialAnalysis) -> dict:
         "status": analysis.status,
         "result": json.loads(analysis.result) if analysis.result else {},
         "created_at": analysis.created_at.isoformat() if analysis.created_at else "",
+    }
+
+
+# ---------- 共享与软删除 ----------
+
+def _check_owner(material: Material, user) -> None:
+    """只有上传者或教师能改动这份资料的共享/删除状态。"""
+
+    if material.created_by != user.user_id and not user.can_manage:
+        raise AppError(
+            ErrorCode.FORBIDDEN,
+            "只有资料上传者或教师可以操作这份资料",
+            http_status=403,
+        )
+
+
+async def share_material(
+    session: AsyncSession, material_id: str, *, scope: str, target_id: str, user
+) -> dict[str, Any]:
+    """共享资料。
+
+    未成年人保护：**范围只有私有 / 班级 / 学科**，不提供"公开到互联网"的选项；
+    共享记录只增不改，便于追溯"这份资料被谁共享给了谁"。
+    """
+
+    material = await get_material(session, material_id)
+    if material.deleted_at is not None:
+        raise AppError(ErrorCode.NOT_FOUND, "资料已删除", http_status=404)
+    _check_owner(material, user)
+
+    if scope == "class" and not target_id:
+        raise AppError(ErrorCode.PARAM_MISSING, "共享到班级需要提供班级 id")
+    if scope == "subject" and not target_id:
+        raise AppError(ErrorCode.PARAM_MISSING, "共享到学科需要提供学科名")
+
+    material.visibility = scope
+    share = MaterialShare(
+        id=uuid.uuid4().hex,
+        material_id=material.id,
+        scope=scope,
+        target_id=target_id,
+        shared_by=user.user_id,
+    )
+    session.add(share)
+    await session.commit()
+    await session.refresh(material)
+
+    return {
+        "material_id": material.id,
+        "visibility": material.visibility,
+        "scope": scope,
+        "target_id": target_id,
+        "shared_by": user.user_id,
+        "share_id": share.id,
+        "created_at": share.created_at.isoformat() if share.created_at else "",
+    }
+
+
+async def list_shares(session: AsyncSession, material_id: str) -> list[dict[str, Any]]:
+    stmt = (
+        select(MaterialShare)
+        .where(MaterialShare.material_id == material_id)
+        .order_by(MaterialShare.created_at.desc())
+    )
+    result = await session.execute(stmt)
+    return [
+        {
+            "id": row.id,
+            "scope": row.scope,
+            "target_id": row.target_id,
+            "shared_by": row.shared_by,
+            "created_at": row.created_at.isoformat() if row.created_at else "",
+        }
+        for row in result.scalars().all()
+    ]
+
+
+async def soft_delete_material(session: AsyncSession, material_id: str, *, user) -> dict[str, Any]:
+    """软删除：原件与解析结果都保留（只增不改），只是从列表里隐藏。"""
+
+    material = await get_material(session, material_id)
+    _check_owner(material, user)
+    if material.deleted_at is None:
+        material.deleted_at = datetime.now(timezone.utc)
+        material.deleted_by = user.user_id
+        material.visibility = "deleted"
+        await session.commit()
+        await session.refresh(material)
+    return {
+        "id": material.id,
+        "deleted": True,
+        "deleted_at": material.deleted_at.isoformat() if material.deleted_at else "",
+        "deleted_by": material.deleted_by,
+        "visibility": material.visibility,
+    }
+
+
+async def restore_material(session: AsyncSession, material_id: str, *, user) -> dict[str, Any]:
+    """恢复软删除的资料（原件一直在，不需要重建）。"""
+
+    material = await get_material(session, material_id)
+    _check_owner(material, user)
+    if material.deleted_at is not None:
+        material.deleted_at = None
+        material.deleted_by = ""
+        material.visibility = "private"
+        await session.commit()
+        await session.refresh(material)
+    return {
+        "id": material.id,
+        "deleted": False,
+        "visibility": material.visibility,
     }
 
 
