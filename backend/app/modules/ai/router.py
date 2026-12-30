@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import get_session, get_session_factory
 from app.core.errors import AppError, ok
-from app.modules.ai import moderation, service
+from app.modules.ai import moderation, prompts as prompts_mod, service
 
 router = APIRouter(prefix="/ai", tags=["AI 底座"])
 
@@ -98,3 +98,10 @@ async def moderation_logs(
 
     rows = await service.list_moderation(session, limit=limit, direction=direction)
     return ok([moderation.moderation_payload(r) for r in rows])
+
+
+@router.get("/prompts")
+async def prompts(session: AsyncSession = Depends(get_session)):
+    """提示词模板库（名称、版本、归属、工具版本、正文）。"""
+
+    return ok(await prompts_mod.list_prompts(session))

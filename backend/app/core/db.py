@@ -53,6 +53,15 @@ async def init_models() -> None:
     async with get_engine().begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
 
+    # 提示词模板：内置版本入库一次（已存在不覆盖）
+    try:
+        from app.modules.ai.prompts import seed_builtin_prompts
+
+        async with get_session_factory()() as session:
+            await seed_builtin_prompts(session)
+    except Exception:  # noqa: BLE001  # 模板种子失败不应阻塞启动
+        pass
+
 
 async def dispose_engine() -> None:
     global _engine, _session_factory

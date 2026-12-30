@@ -21,12 +21,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import REPO_ROOT, get_config
 from app.core.errors import AppError, ErrorCode
+from app.modules.ai.prompts import get_prompt
 from app.modules.ai.service import ai_call, make_orchestrator
 from app.modules.exam.models import Paper, PaperExport, PaperItem, Question, QuestionReview
 from app.modules.exam.schemas import (
     CHOICE_TYPES,
     DIFFICULTIES,
-    PROMPT_VERSION,
     QUESTION_SET_SCHEMA,
     QUESTION_TYPES,
     Blueprint,
@@ -37,7 +37,6 @@ from app.modules.exam.schemas import (
     QuestionSetModel,
     ReviewRequest,
 )
-from edagent.tools.dedup import TOOL_VERSION as DEDUP_VERSION
 from edagent.tools.dedup import find_duplicates
 
 STEM_MIN_CHARS = 8
@@ -239,35 +238,36 @@ def question_payload(question: Question) -> dict[str, Any]:
 
 # ---------- AI 出题 ----------
 
-def _generate_prompt(req: GenerateRequest) -> str:
-    return (
-        f"你是中学{req.subject}命题助手。按知识点「{req.knowledge_point or '不限'}」、"
-        f"题型「{req.question_type}」、难度「{req.difficulty}」出 {req.count} 道题。"
-        "题干简洁准确；选择题的答案必须与选项编号一致（多选用逗号分隔编号）；"
-        "解析写清关键步骤，不要超纲。输出严格遵循给定 JSON 结构。"
-    )
-
-
 async def generate_questions(
     session: AsyncSession, req: GenerateRequest, *, provider_name: str | None = None
 ) -> dict[str, Any]:
     """AI 出题：结构化输出 → 逐题确定性自检 → 入库为待审。"""
 
+    template = await get_prompt(session, "questions.generate")
     orchestrator = make_orchestrator(session)
     async with ai_call(session, task="questions.generate", target_type="question"):
         result = await orchestrator.run_structured(
             task="questions.generate",
             messages=[
-                {"role": "system", "content": _generate_prompt(req)},
+                {
+                    "role": "system",
+                    "content": template.render_system(
+                        subject=req.subject,
+                        knowledge_point=req.knowledge_point or "不限",
+                        question_type=req.question_type,
+                        difficulty=req.difficulty,
+                        count=req.count,
+                    ),
+                },
                 {
                     "role": "user",
-                    "content": f"请出 {req.count} 道题，覆盖不同考法，避免与常见例题雷同。",
+                    "content": template.render_user(count=req.count),
                 },
             ],
             schema=QuestionSetModel,
             json_schema=QUESTION_SET_SCHEMA,
-            prompt_version=PROMPT_VERSION,
-            tool_version=DEDUP_VERSION,
+            prompt_version=template.version,
+            tool_version=template.tool_version,
             provider_name=provider_name,
             max_attempts=2,
             fallback=None,
@@ -294,7 +294,7 @@ async def generate_questions(
             difficulty=data.get("difficulty") or req.difficulty,
             status="draft",
             source="ai",
-            tool_version=f"{PROMPT_VERSION}+{DEDUP_VERSION}",
+            tool_version=template.tool_version,
         )
         session.add(question)
         accepted.append(question)

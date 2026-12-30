@@ -252,6 +252,7 @@ async def chat(
                 return
 
             yield sse("progress", {"stage": "retrieve", "percent": 40, "hits": len(hits)})
+            template = await service.get_prompt(s, "materials.chat")
             orchestrator = service.make_orchestrator(s)
             parts: list[str] = []
             try:
@@ -260,8 +261,8 @@ async def chat(
                 ):
                     async for piece in orchestrator.stream_text(
                         task="materials.chat",
-                        messages=service.build_chat_messages(hits, req.question),
-                        prompt_version=service.CHAT_PROMPT_VERSION,
+                        messages=service.build_chat_messages(hits, req.question, template),
+                        prompt_version=template.version,
                         provider_name=req.provider,
                     ):
                         parts.append(piece)

@@ -20,13 +20,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import REPO_ROOT, get_config
 from app.core.errors import AppError, ErrorCode
 from app.modules.ai.moderation import screen_input
+from app.modules.ai.prompts import get_prompt
 from app.modules.ai.service import ai_call, make_orchestrator
 from app.modules.tutor.models import TutorCorrection, TutorLevelStat, TutorSession, TutorTurn
 from app.modules.tutor.schemas import (
     LEVEL_ORDER,
     LEVELS,
     MAX_TURNS,
-    PROMPT_VERSION,
     TURNS_PER_TOPIC,
     TURN_SCHEMA,
     TurnModel,
@@ -236,14 +236,15 @@ async def finish_session(session: AsyncSession, session_id: str) -> TutorSession
 
 # ---------- 对话 ----------
 
-def _system_prompt(level: dict[str, Any], topic: str) -> str:
-    return (
-        "你是中学英语口语陪练外教。"
-        f"难度档位：{level['name']}（{level['vocab']}，每句不超过 {level['max_sentence_words']} 个词，"
-        f"纠错严格度 {level['strictness']}）。"
-        f"当前话题：{topic}。"
-        "只做语言陪练：纠正表达、追问、推进话题；不给学科结论，不回答学科题目。"
-        "回复用英文，纠错说明用中文。输出严格遵循给定 JSON 结构。"
+def _system_prompt(level: dict[str, Any], topic: str, template) -> str:
+    """外教系统提示词：难度与话题由模板变量带入（模板见 prompt_templates）。"""
+
+    return template.render_system(
+        level_name=level["name"],
+        vocab=level["vocab"],
+        max_sentence_words=level["max_sentence_words"],
+        strictness=level["strictness"],
+        topic=topic,
     )
 
 
@@ -322,6 +323,11 @@ async def handle_turn(
         guard_note = "subject_question"
         degraded = False
     else:
+        template = await get_prompt(session, "tutor.turn")
+        history = await _history(session, row.id)
+        history_text = "".join(
+            f"{'外教' if h['role'] == 'assistant' else '学生'}：{h['content']}\n" for h in history
+        )
         orchestrator = make_orchestrator(session)
         async with ai_call(
             session, task="tutor.turn", target_type="tutor_turn", target_id=row.id
@@ -329,13 +335,15 @@ async def handle_turn(
             result = await orchestrator.run_structured(
                 task="tutor.turn",
                 messages=[
-                    {"role": "system", "content": _system_prompt(level, topic)},
-                    *await _history(session, row.id),
-                    {"role": "user", "content": text},
+                    {"role": "system", "content": _system_prompt(level, topic, template)},
+                    {
+                        "role": "user",
+                        "content": template.render_user(history=history_text, question=text),
+                    },
                 ],
                 schema=TurnModel,
                 json_schema=TURN_SCHEMA,
-                prompt_version=PROMPT_VERSION,
+                prompt_version=template.version,
                 tool_version=guard.TOOL_VERSION,
                 provider_name=provider_name,
                 max_attempts=2,

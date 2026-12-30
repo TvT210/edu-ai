@@ -23,6 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import REPO_ROOT, get_config
 from app.core.errors import AppError, ErrorCode
 from app.modules.ai.moderation import screen_input
+from app.modules.ai.prompts import get_prompt
 from app.modules.ai.service import ai_call, make_orchestrator
 from app.modules.materials.models import (
     Material,
@@ -31,9 +32,6 @@ from app.modules.materials.models import (
     MaterialShare,
 )
 from app.modules.materials.schemas import (
-    CHAT_PROMPT_VERSION,
-    CHAT_SYSTEM_PROMPT,
-    PROMPT_VERSION,
     SUMMARY_SCHEMA,
     SummaryModel,
 )
@@ -252,6 +250,7 @@ async def analyze_material(
 
     excerpt = "\n\n".join(b.text for b in blocks)[:MAX_ANALYSIS_CHARS]
 
+    template = await get_prompt(session, "materials.summary")
     orchestrator = make_orchestrator(session)
     async with ai_call(
         session,
@@ -262,19 +261,18 @@ async def analyze_material(
         result = await orchestrator.run_structured(
             task="materials.analyze",
             messages=[
-                {
-                    "role": "system",
-                    "content": "你是中学学习资料分析助手，只依据原文作答，输出严格遵循给定 JSON 结构。",
-                },
+                {"role": "system", "content": template.system},
                 {
                     "role": "user",
-                    "content": f"资料标题：{material.title}\n学科：{material.subject}\n\n原文开始\n{excerpt}\n原文结束",
+                    "content": template.render_user(
+                        title=material.title, subject=material.subject, excerpt=excerpt
+                    ),
                 },
             ],
             schema=SummaryModel,
             json_schema=SUMMARY_SCHEMA,
-            prompt_version=PROMPT_VERSION,
-            tool_version=CHUNKER_VERSION,
+            prompt_version=template.version,
+            tool_version=template.tool_version,
             provider_name=provider_name,
             max_attempts=2,
             fallback=None,
@@ -288,8 +286,8 @@ async def analyze_material(
         type="summarize",
         provider=result.provider,
         model=result.model,
-        prompt_version=PROMPT_VERSION,
-        tool_version=f"{CHUNKER_VERSION}+{CITATION_VERSION}",
+        prompt_version=template.version,
+        tool_version=template.tool_version,
         status="done",
         result=json.dumps(payload, ensure_ascii=False),
     )
@@ -475,16 +473,13 @@ async def prepare_chat(
     return material, hits, blocks
 
 
-def build_chat_messages(hits: list, question: str) -> list[dict[str, str]]:
+def build_chat_messages(hits: list, question: str, template) -> list[dict[str, str]]:
     """把命中片段拼成带序号的上下文，让模型能标注 [n] 引用。"""
 
     context = "\n\n".join(f"[{i}] {h.text}" for i, h in enumerate(hits, start=1))
     return [
-        {"role": "system", "content": CHAT_SYSTEM_PROMPT},
-        {
-            "role": "user",
-            "content": f"【资料片段】\n{context}\n\n【问题】\n{question}",
-        },
+        {"role": "system", "content": template.system},
+        {"role": "user", "content": template.render_user(context=context, question=question)},
     ]
 
 

@@ -248,6 +248,7 @@
 | POST | `/ai/chat/stream` | 通用流式对话（SSE：progress / delta / done / error） | ✅ 已实现 |
 | GET | `/ai/runs` | 模型调用留痕（模型、Prompt、工具版本、耗时、尝试次数、输入输出快照） | ✅ 已实现 |
 | GET | `/ai/moderation` | 内容安全命中记录（`direction`=input\|output、命中模式、片段） | ✅ 已实现 |
+| GET | `/ai/prompts` | 提示词模板库（名称、版本、归属、工具版本、正文） | ✅ 已实现 |
 
 **底座行为约定（各域通用）**
 
@@ -255,6 +256,14 @@
 - 内容安全：输入与模型输出双向过滤，命中写 `moderation_logs` 并返回 `code=90003`，**不降级**；
 - 单次模型调用超时（`limits.call_timeout`）按模型不可用处理：有 fallback 走降级并标注，否则 90001；
 - 留痕 `model_runs.status`：`success` | `degraded` | `failed` | `blocked`（输出被安全策略拦截）。
+
+**提示词模板库**
+
+- 提示词集中存放在 `prompt_templates`（名称 + 版本 + 正文），启动时自动写入内置版本；
+  各域调用前从库里取模板，**库里没有才回落内置模板**（开箱即用）。
+- 模板用 `{{变量}}` 占位；渲染时缺变量直接报 10001（宁可不发请求，也不把占位符原样发给模型）。
+- `model_runs.prompt_version` 记录的就是模板版本号，因此"当时用的哪版提示词"可追溯（当前版本：
+  `materials-summary@v1`、`materials-chat@v1`、`tutor-turn@v1`、`question-generate@v1`）。
 
 **模型接口协议（OpenAI 兼容，不绑定厂商）**
 
@@ -302,3 +311,4 @@
 | v0.1.8 | 2026-12-30 | 学情域落地：事件采集、掌握度算法（样本不足不给数）、个人画像、班级看板与错因分布、干预建议（教师确认后下发） | A |
 | v0.1.9 | 2026-12-30 | 写明模型接口协议（OpenAI 兼容）与语音服务协议（TTS/ASR）；补本地参考服务（`tools/local_model_server.py`、`tools/local_voice_server.py`）与真实 HTTP 端到端测试 | A |
 | v0.1.10 | 2026-12-30 | 资料域补共享与软删除：`POST /materials/{id}/share`、`GET /materials/{id}/shares`、`DELETE /materials/{id}`（软删）、`POST /materials/{id}/restore`；写明当前用户临时方案（`X-Student-Id` / `X-Role`）与"无公开范围"的未成年人保护约定 | A |
+| v0.1.11 | 2026-12-30 | 提示词模板库：新增 `prompt_templates` 表与 `GET /ai/prompts`；资料/外教/组卷三域改用模板渲染，`model_runs.prompt_version` 与模板版本一一对应 | A |

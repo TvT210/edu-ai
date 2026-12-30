@@ -6,7 +6,6 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-PROMPT_VERSION = "tutor-turn@v1"
 MAX_TURNS = 20
 TURNS_PER_TOPIC = 3
 

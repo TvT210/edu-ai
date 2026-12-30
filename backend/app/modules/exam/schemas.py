@@ -18,8 +18,6 @@ DIFFICULTIES = ["基础", "提高", "挑战"]
 STATUSES = ["draft", "reviewed", "rejected"]
 CHOICE_TYPES = {"single_choice", "multi_choice"}
 
-PROMPT_VERSION = "question-generate@v1"
-
 # ---------- 请求 ----------
 
 class OptionIn(BaseModel):

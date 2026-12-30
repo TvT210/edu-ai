@@ -48,3 +48,18 @@ class ModerationLog(Base):
     excerpt: Mapped[str] = mapped_column(Text, default="")  # 命中内容片段（截断）
     tool_version: Mapped[str] = mapped_column(String(64), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class PromptTemplateRow(Base):
+    """提示词模板（集中管理，按版本留痕）。"""
+
+    __tablename__ = "prompt_templates"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    name: Mapped[str] = mapped_column(String(64), index=True)
+    version: Mapped[str] = mapped_column(String(64), default="v1")
+    system_prompt: Mapped[str] = mapped_column(Text, default="")
+    user_prompt: Mapped[str] = mapped_column(Text, default="")
+    owner: Mapped[str] = mapped_column(String(32), default="A")
+    tool_version: Mapped[str] = mapped_column(String(64), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)

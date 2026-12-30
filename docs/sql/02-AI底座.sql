@@ -35,3 +35,17 @@ CREATE TABLE IF NOT EXISTS moderation_logs (
 
 CREATE INDEX IF NOT EXISTS ix_moderation_logs_created ON moderation_logs (created_at DESC);
 CREATE INDEX IF NOT EXISTS ix_moderation_logs_target ON moderation_logs (target_type, target_id);
+
+-- 提示词模板：集中管理，按版本留痕（与 model_runs.prompt_version 对应）
+CREATE TABLE IF NOT EXISTS prompt_templates (
+    id            VARCHAR(32) PRIMARY KEY,
+    name          VARCHAR(64)  NOT NULL,
+    version       VARCHAR(64)  NOT NULL DEFAULT 'v1',
+    system_prompt TEXT         NOT NULL DEFAULT '',
+    user_prompt   TEXT         NOT NULL DEFAULT '',
+    owner         VARCHAR(32)  NOT NULL DEFAULT 'A',
+    tool_version  VARCHAR(64)  NOT NULL DEFAULT '',
+    created_at    TIMESTAMPTZ  NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS ix_prompt_templates_name ON prompt_templates (name, created_at DESC);

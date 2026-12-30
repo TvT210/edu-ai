@@ -39,8 +39,10 @@
 - [x] 6.3 并发与限流：同一任务的并发上限、超时
   - `edagent/limits.py`：进程内实现（多实例部署换 Redis，接口 `slot(key)` 不变），配置见 `limits.*`
   - 超限返回 90004（HTTP 429）；单次调用超时 `limits.call_timeout` 按模型不可用处理（有 fallback 降级，否则 90001）
-- [ ] 6.4 Prompt 模板库：按任务集中管理（`prompt_templates`），与留痕里的 `prompt_version` 对应
-  - 进展：各域的 `PROMPT_VERSION` 常量与 schema 已就位，模板正文仍散落在各域 service 里
+- [X] 6.4 Prompt 模板库：按任务集中管理（`prompt_templates`），与留痕里的 `prompt_version` 对应
+  - 已落地：`prompt_templates` 表 + `GET /ai/prompts`；资料整理/资料问答/外教轮次/AI 出题四个模板已入库并接入；
+    渲染用 `{{变量}}` 占位，缺变量直接报错；库里没有才回落内置模板
+  - 未做：B 侧批改域的提示词模板（等 B 的判分口径实现后一起补）
 - [X] 6.5 真实模型接入验证：填一个自定义接口，跑通 `/meta/providers/{name}/test` 与一次结构化任务
   - 进展：`tools/local_model_server.py` 提供**本地参考服务**（OpenAI 兼容协议），按 `json_schema` 生成合法 JSON，
     可跑通连通性测试、结构化任务（校验→留痕）与 SSE 流式；`backend/tests/local/` 用**真实 HTTP 调用**验证这条链路
