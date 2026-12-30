@@ -11,12 +11,13 @@
 from __future__ import annotations
 
 import uuid
+from pathlib import Path
 from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import get_config
+from app.core.config import REPO_ROOT, get_config
 from app.core.errors import AppError, ErrorCode
 from app.modules.ai.moderation import screen_input
 from app.modules.ai.service import ai_call, make_orchestrator
@@ -31,8 +32,8 @@ from app.modules.tutor.schemas import (
     TurnModel,
 )
 from edagent.tools import guard
-from edagent.tools.asr import ASRResult, NullASR
-from edagent.tools.tts import NullTTS, TTSResult, VoiceProfile, default_voices
+from edagent.tools.asr import ASRResult, HttpASR, NullASR
+from edagent.tools.tts import HttpTTS, NullTTS, TTSResult, VoiceProfile, default_voices
 
 HISTORY_TURNS = 6
 DOWNGRADE_STREAK = 2  # 连续 2 轮出现「必须改」纠错 → 降一档
@@ -66,15 +67,41 @@ def _find_voice(voice_id: str) -> VoiceProfile | None:
     return None
 
 
-def _tts():
+def _audio_dir() -> Path:
+    """语音音频落盘目录（相对路径以仓库根为基准）。"""
+
     cfg = get_config()
-    if cfg.tutor.voice_provider:
-        # 具体实现由使用者按需接入；未接入时保持 Null，避免假装有音频
-        return NullTTS()
+    path = Path(cfg.storage.audio_dir)
+    if not path.is_absolute():
+        path = (REPO_ROOT / path).resolve()
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def _tts():
+    """按配置选语音合成实现：未接入 → NullTTS（降级）；http → HTTP 实现。"""
+
+    cfg = get_config()
+    if (cfg.tutor.voice_provider or "").lower() == "http" and cfg.tutor.voice_base_url:
+        return HttpTTS(
+            base_url=cfg.tutor.voice_base_url,
+            api_key=cfg.tutor.voice_token or None,
+            save_dir=_audio_dir(),
+            reference=cfg.tutor.tts_reference,
+        )
     return NullTTS()
 
 
 def _asr():
+    """按配置选语音识别实现；未接入 → NullASR（提示改用文字输入）。"""
+
+    cfg = get_config()
+    if (cfg.tutor.asr_provider or "").lower() == "http" and cfg.tutor.asr_base_url:
+        return HttpASR(
+            base_url=cfg.tutor.asr_base_url,
+            api_key=cfg.tutor.voice_token or None,
+            reference=cfg.tutor.asr_reference,
+        )
     return NullASR()
 
 

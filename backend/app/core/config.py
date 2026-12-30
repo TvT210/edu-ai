@@ -42,6 +42,7 @@ class ProviderConfig(BaseModel):
 class StorageConfig(BaseModel):
     upload_dir: str = "backend/data/uploads"
     export_dir: str = "backend/data/exports"
+    audio_dir: str = "backend/data/audio"
     max_file_mb: int = 50
 
 
@@ -58,10 +59,20 @@ class VoiceConfig(BaseModel):
 
 
 class TutorConfig(BaseModel):
-    """虚拟外教配置。voice_provider / asr_provider 留空表示未接入语音服务。"""
+    """虚拟外教配置。
+
+    voice_provider / asr_provider 留空表示未接入语音服务；
+    填 `http` 时使用 HTTP 协议实现（A 自定义协议，不绑定厂商），地址在 voice_base_url / asr_base_url。
+    voice_token 支持 `${ENV_VAR}`，用于需要鉴权的自建语音服务。
+    """
 
     voice_provider: str | None = None
     asr_provider: str | None = None
+    voice_base_url: str = ""
+    asr_base_url: str = ""
+    voice_token: str = ""
+    tts_reference: bool = False
+    asr_reference: bool = False
     voices: list[VoiceConfig] = Field(default_factory=list)
     blocked_patterns: list[str] = Field(default_factory=list)
 

@@ -43,6 +43,42 @@ pnpm dev --port 3000
 
 后端文档：<http://127.0.0.1:8000/docs>；健康检查：`GET /api/v1/meta/health`。
 
+## 没有真实模型/语音接口时怎么验链路
+
+仓库自带两个**本地参考服务**（协议与真实服务一致，只是不做推理），
+用来在没有厂商接口时把"真实 HTTP 调用"这条链路先跑通：
+
+```powershell
+# 本地参考模型服务（OpenAI 兼容协议，按 json_schema 生成合法 JSON）
+backend\.venv\Scripts\python.exe tools\local_model_server.py --port 8020
+
+# 本地参考语音服务（TTS 返回真实 WAV；ASR 回显并标注"参考"）
+backend\.venv\Scripts\python.exe tools\local_voice_server.py --port 8030
+```
+
+在 `config.yaml` 里指过去即可（不绑定任何厂商）：
+
+```yaml
+default_provider: local-http
+providers:
+  - name: local-http
+    protocol: openai_compatible
+    base_url: http://127.0.0.1:8020/v1
+    model: local-reference
+    api_key: null
+    enabled: true
+tutor:
+  voice_provider: http
+  voice_base_url: http://127.0.0.1:8030/v1
+  tts_reference: true      # 参考服务：响应会标注"占位音频"
+  asr_provider: http
+  asr_base_url: http://127.0.0.1:8030/v1
+  asr_reference: true      # 参考服务：回显结果不直接采信
+```
+
+换真实厂商只改 `config.yaml` 的 `base_url`/`model`/`api_key`（密钥用 `${ENV_VAR}` 注入），代码零改动。
+端到端测试见 `backend/tests/local/`（跑的是真实网络调用）。
+
 ## 目录
 
 ```text

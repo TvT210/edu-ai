@@ -14,8 +14,12 @@ from typing import Any
 from edagent.llm.base import Message
 
 
-def _mock_value(schema: dict[str, Any]) -> Any:
-    """按 JSON Schema 生成最小可用的示例值。"""
+def mock_value(schema: dict[str, Any]) -> Any:
+    """按 JSON Schema 生成最小可用的示例值。
+
+    被 `tools/local_model_server.py` 复用：本地参考服务按同一套规则造数据，
+    保证"真实 HTTP 调用 + 结构化校验"这条链路能跑通。
+    """
 
     schema = schema or {}
     if "enum" in schema:
@@ -24,10 +28,10 @@ def _mock_value(schema: dict[str, Any]) -> Any:
     if isinstance(kind, list):
         kind = kind[0] if kind else "string"
     if kind == "object":
-        return {k: _mock_value(v) for k, v in (schema.get("properties") or {}).items()}
+        return {k: mock_value(v) for k, v in (schema.get("properties") or {}).items()}
     if kind == "array":
         item = schema.get("items") or {"type": "string"}
-        return [_mock_value(item)]
+        return [mock_value(item)]
     if kind == "integer":
         return 0
     if kind == "number":
@@ -35,6 +39,10 @@ def _mock_value(schema: dict[str, Any]) -> Any:
     if kind == "boolean":
         return False
     return "mock"
+
+
+# 兼容旧名（内部曾用下划线前缀）
+_mock_value = mock_value
 
 
 class MockProvider:
@@ -52,7 +60,7 @@ class MockProvider:
         temperature: float | None = None,
     ) -> str:
         if json_schema:
-            return json.dumps(_mock_value(json_schema), ensure_ascii=False)
+            return json.dumps(mock_value(json_schema), ensure_ascii=False)
         last = messages[-1]["content"] if messages else ""
         return f"[mock:{self.model}] {last[:200]}"
 

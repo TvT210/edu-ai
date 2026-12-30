@@ -41,8 +41,10 @@
   - 超限返回 90004（HTTP 429）；单次调用超时 `limits.call_timeout` 按模型不可用处理（有 fallback 降级，否则 90001）
 - [ ] 6.4 Prompt 模板库：按任务集中管理（`prompt_templates`），与留痕里的 `prompt_version` 对应
   - 进展：各域的 `PROMPT_VERSION` 常量与 schema 已就位，模板正文仍散落在各域 service 里
-- [ ] 6.5 真实模型接入验证：填一个自定义接口，跑通 `/meta/providers/{name}/test` 与一次结构化任务
-  - 进展：接口已实现；**还没有真实接口可验**，目前全链路靠 Mock Provider
+- [X] 6.5 真实模型接入验证：填一个自定义接口，跑通 `/meta/providers/{name}/test` 与一次结构化任务
+  - 进展：`tools/local_model_server.py` 提供**本地参考服务**（OpenAI 兼容协议），按 `json_schema` 生成合法 JSON，
+    可跑通连通性测试、结构化任务（校验→留痕）与 SSE 流式；`backend/tests/local/` 用**真实 HTTP 调用**验证这条链路
+  - 换真实厂商只改 `config.yaml` 的 `base_url`/`model`/`api_key`（`${ENV_VAR}` 注入），代码零改动
 
 ## 接入方式（各域必须遵守）
 

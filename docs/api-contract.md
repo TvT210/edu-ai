@@ -244,6 +244,35 @@
 - 单次模型调用超时（`limits.call_timeout`）按模型不可用处理：有 fallback 走降级并标注，否则 90001；
 - 留痕 `model_runs.status`：`success` | `degraded` | `failed` | `blocked`（输出被安全策略拦截）。
 
+**模型接口协议（OpenAI 兼容，不绑定厂商）**
+
+- `POST {base_url}/chat/completions`，请求体 `model`/`messages`/`stream`/可选 `response_format`；
+- 结构化任务用 `response_format={"type":"json_schema","json_schema":{"name":"response","schema":{...},"strict":true}}`；
+- 流式按 `data: {...}` 分块返回，`data: [DONE]` 结束；`choices[0].message.content` 取文本；
+- 地址、模型名、密钥全在 `config.yaml` 里填，密钥支持 `${ENV_VAR}`；代码里没有任何厂商默认地址。
+
+**语音服务协议（A 自定义，不绑定厂商）**
+
+| 用途 | 请求 | 响应 |
+| --- | --- | --- |
+| 语音合成 TTS | `POST {base_url}/tts`，`{"text","voice_id","speed"}` | 二进制 `audio/wav`（落盘后返回 `audio_ref`）或 JSON `{"audio_ref":"..."}` |
+| 语音识别 ASR | `POST {base_url}/asr`，`{"audio_ref"}` | JSON `{"text","confidence"}`（0~1） |
+
+- 合成失败 → 降级为纯文本并在响应里标 `degraded` + 原因；识别置信不足 → 50002 提示改用文字输入，**不猜内容**；
+- 接入本地参考服务（`tools/local_voice_server.py`）时把 `tutor.tts_reference` / `tutor.asr_reference` 打开，
+  响应会明确标注"占位音频 / 回显输入"，不会让人误以为是真实识别与合成。
+
+**本地参考服务（用于在没有真实接口时验证真实 HTTP 链路）**
+
+| 脚本 | 协议 | 用途 |
+| --- | --- | --- |
+| `tools/local_model_server.py` | OpenAI 兼容 | 按 `json_schema` 生成合法 JSON，可跑通结构化任务与 SSE |
+| `tools/local_voice_server.py` | 上面的语音协议 | 返回真实可播放 WAV；ASR 回显并标注 |
+
+启动：`backend\.venv\Scripts\python.exe tools/local_model_server.py --port 8020`；
+`config.yaml` 里把 `providers[].base_url` 指向 `http://127.0.0.1:8020/v1` 即可。
+端到端测试见 `backend/tests/local/`，跑的是真实网络调用。
+
 ---
 
 ## 8. 变更记录
@@ -259,3 +288,4 @@
 | v0.1.6 | 2026-12-30 | 资料域补 `POST /materials/{id}/chat`（SSE 流式问答 + 两层引用：`sources` 检索命中 / `citations` 逐字校验通过） | A |
 | v0.1.7 | 2026-12-30 | 组卷与题库域落地：题库 CRUD、AI 出题（自检不过不入库）、自检、审题（先审后用）、组卷配比、docx/md 导出 | A |
 | v0.1.8 | 2026-12-30 | 学情域落地：事件采集、掌握度算法（样本不足不给数）、个人画像、班级看板与错因分布、干预建议（教师确认后下发） | A |
+| v0.1.9 | 2026-12-30 | 写明模型接口协议（OpenAI 兼容）与语音服务协议（TTS/ASR）；补本地参考服务（`tools/local_model_server.py`、`tools/local_voice_server.py`）与真实 HTTP 端到端测试 | A |

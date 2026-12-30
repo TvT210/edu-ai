@@ -23,6 +23,17 @@ providers:
     model: mock-echo
     enabled: true
 
+  # 本地参考模型服务（tools/local_model_server.py，OpenAI 兼容协议）：
+  #   python tools/local_model_server.py --port 8020
+  # 用来在没有真实厂商接口时，把"真实 HTTP 调用"这条链路也验证一遍。
+  - name: local-http
+    protocol: openai_compatible
+    base_url: http://127.0.0.1:8020/v1
+    model: local-reference
+    api_key: null
+    timeout: 30
+    enabled: false
+
   # 自定义接口示例（兼容 OpenAI 协议即可接入；请自行填写后启用）
   # - name: my-endpoint
   #   protocol: openai_compatible
@@ -41,8 +52,13 @@ storage:
 
 # 虚拟外教（语音服务可插拔；留空表示未接入，接口会明确标注降级）
 tutor:
-  voice_provider: null   # 语音合成实现标识，接入后填写
-  asr_provider: null     # 语音识别实现标识，接入后填写
+  voice_provider: null   # null = 未接入（纯文本降级）；http = 使用 HTTP 语音服务
+  asr_provider: null     # 同上
+  voice_base_url: ""     # 例：http://127.0.0.1:8030/v1
+  asr_base_url: ""
+  voice_token: ""        # 需要鉴权时填 ${ENV_VAR}
+  tts_reference: false   # true = 接的是本地参考服务（占位音频），响应会标注
+  asr_reference: false   # true = 接的是本地参考服务（回显），结果不直接采信
   # 音色表：抽象条目，实际音色由语音服务决定；留空则使用内置默认音色
   voices: []
   # 内容安全拦截模式（正则或关键词），命中即拦截并返回 90003

@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from fastapi import APIRouter, Depends
+from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import get_session
-from app.core.errors import ok
+from app.core.errors import ErrorCode, error_response, ok
 from app.modules.tutor import service
 from app.modules.tutor.schemas import (
     CreateSessionRequest,
@@ -104,3 +107,15 @@ async def finish_session(session_id: str, session: AsyncSession = Depends(get_se
 
     row = await service.finish_session(session, session_id)
     return ok(service.session_payload(row))
+
+
+@router.get("/audio/{filename}")
+async def audio(filename: str):
+    """取回语音合成的音频文件（只允许访问音频目录内的文件）。"""
+
+    if Path(filename).name != filename or not filename.endswith((".wav", ".mp3")):
+        return error_response(ErrorCode.PARAM_MISSING, "非法的音频文件名", 400)
+    path = service._audio_dir() / filename
+    if not path.exists():
+        return error_response(ErrorCode.NOT_FOUND, f"音频不存在：{filename}", 404)
+    return FileResponse(path, media_type="audio/wav")

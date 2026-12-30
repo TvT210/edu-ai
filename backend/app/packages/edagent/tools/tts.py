@@ -2,14 +2,25 @@
 
 **不绑定厂商**：具体实现由 `config.yaml` 的 `tutor.voice_provider` 指定；
 未配置时使用 `NullTTS`——只回文本并标注 degraded，界面据此降级为纯文本对话。
+
+HTTP 协议（A 自定义，任何服务实现即可接入）：
+    POST {base_url}/tts
+    body: {"text": str, "voice_id": str, "speed": float}
+    响应二选一：
+      1) 二进制音频（Content-Type: audio/wav）——本工具存到本地并返回 `audio_ref`；
+      2) JSON {"audio_ref": "https://..."} —— 直接用服务给的引用。
 """
 
 from __future__ import annotations
 
+import uuid
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Protocol, runtime_checkable
 
-TOOL_VERSION = "tts@1.0.0"
+import httpx
+
+TOOL_VERSION = "tts@1.1.0"
 
 
 @dataclass(slots=True)
@@ -47,6 +58,70 @@ class NullTTS:
 
     async def synthesize(self, text: str, *, voice_id: str, speed: float = 1.0) -> TTSResult:
         return TTSResult(audio_ref=None, degraded=True, reason="未配置语音服务，本次以文本返回")
+
+
+class HttpTTS:
+    """HTTP 语音合成实现（协议见模块说明）。
+
+    服务不可用时**降级而不是报错**：外教对话照常进行，界面标注降级原因。
+    """
+
+    name = "http"
+
+    def __init__(
+        self,
+        *,
+        base_url: str,
+        timeout: float = 30.0,
+        api_key: str | None = None,
+        save_dir: str | Path | None = None,
+        reference: bool = False,
+    ) -> None:
+        """reference=True 表示接的是本地参考服务（回显/占位音频），要在响应里标注出来。"""
+
+        self.base_url = base_url.rstrip("/")
+        self.timeout = timeout
+        self.api_key = api_key
+        self.save_dir = Path(save_dir) if save_dir else None
+        self.reference = reference
+
+    def _headers(self) -> dict[str, str]:
+        headers = {"Content-Type": "application/json"}
+        if self.api_key:
+            headers["Authorization"] = f"Bearer {self.api_key}"
+        return headers
+
+    async def synthesize(self, text: str, *, voice_id: str, speed: float = 1.0) -> TTSResult:
+        payload = {"text": text, "voice_id": voice_id, "speed": speed}
+        try:
+            async with httpx.AsyncClient(timeout=self.timeout) as client:
+                resp = await client.post(
+                    f"{self.base_url}/tts", headers=self._headers(), json=payload
+                )
+                resp.raise_for_status()
+        except httpx.HTTPError as exc:
+            return TTSResult(degraded=True, reason=f"语音合成服务不可用：{exc}")
+
+        note = "本地参考语音服务（占位音频），非真实合成" if self.reference else ""
+
+        content_type = resp.headers.get("content-type", "")
+        if content_type.startswith("application/json"):
+            try:
+                data = resp.json()
+            except ValueError:
+                return TTSResult(degraded=True, reason="语音服务返回的不是合法 JSON")
+            audio_ref = str(data.get("audio_ref") or "")
+            if not audio_ref:
+                return TTSResult(degraded=True, reason="语音服务未返回音频引用")
+            return TTSResult(audio_ref=audio_ref, degraded=self.reference, reason=note)
+
+        # 二进制音频：落盘后返回可播放的引用
+        if self.save_dir is None:
+            return TTSResult(degraded=True, reason="未配置音频落盘目录")
+        self.save_dir.mkdir(parents=True, exist_ok=True)
+        name = f"{uuid.uuid4().hex}.wav"
+        (self.save_dir / name).write_bytes(resp.content)
+        return TTSResult(audio_ref=f"audio/{name}", degraded=self.reference, reason=note)
 
 
 def default_voices() -> list[VoiceProfile]:
