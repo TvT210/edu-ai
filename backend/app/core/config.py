@@ -65,6 +65,23 @@ class TutorConfig(BaseModel):
     blocked_patterns: list[str] = Field(default_factory=list)
 
 
+class SafetyConfig(BaseModel):
+    """内容安全闸门。模式由部署方配置，代码不内置词库。"""
+
+    blocked_patterns: list[str] = Field(default_factory=list)
+    screen_input: bool = True
+    screen_output: bool = True
+
+
+class LimitsConfig(BaseModel):
+    """并发与限流（0 表示不限）。按任务名计数，作用于每次模型调用。"""
+
+    rate_per_minute: int = 0
+    max_concurrency_per_task: int = 0
+    acquire_timeout: float = 5.0
+    call_timeout: float = 0.0
+
+
 class AppConfig(BaseModel):
     app_name: str = "中学 AI 学习平台"
     api_prefix: str = "/api/v1"
@@ -73,6 +90,8 @@ class AppConfig(BaseModel):
     providers: list[ProviderConfig] = Field(default_factory=list)
     storage: StorageConfig = Field(default_factory=StorageConfig)
     tutor: TutorConfig = Field(default_factory=TutorConfig)
+    safety: SafetyConfig = Field(default_factory=SafetyConfig)
+    limits: LimitsConfig = Field(default_factory=LimitsConfig)
 
     def provider(self, name: str | None = None) -> ProviderConfig | None:
         target = name or self.default_provider

@@ -46,3 +46,17 @@ tutor:
   voices: []
   # 内容安全拦截模式（正则或关键词），命中即拦截并返回 90003
   blocked_patterns: []
+
+# 内容安全闸门：输入（上传资料、学生输入）与模型输出双向过滤
+# 模式由部署方按当地要求配置，代码不内置词库；命中写 moderation_logs 并返回 90003
+safety:
+  blocked_patterns: []
+  screen_input: true
+  screen_output: true
+
+# 并发与限流（按任务名计数，作用于每次模型调用；0 表示不限）
+limits:
+  rate_per_minute: 0          # 同一任务每分钟最多调用次数，超出返回 90004
+  max_concurrency_per_task: 0 # 同一任务并发上限，超出等待 acquire_timeout 后返回 90004
+  acquire_timeout: 5.0        # 等并发名额的秒数
+  call_timeout: 0.0           # 单次模型调用超时（秒），超时按模型不可用处理（降级或 90001）

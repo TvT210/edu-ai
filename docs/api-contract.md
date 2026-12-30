@@ -27,7 +27,7 @@
 | 4xxxx | 组卷域 | 40001 题目未审题，40002 配比不足，40003 出题自检失败 |
 | 5xxxx | 教学工具域 | 50001 表达式无法解析，50002 音色不可用 |
 | 6xxxx | 学情域 | 60001 样本量不足 |
-| 9xxxx | 平台 | 90001 模型不可用，90002 触发降级，90003 触发安全拦截 |
+| 9xxxx | 平台 | 90001 模型不可用，90002 触发降级，90003 触发安全拦截，90004 触发限流/并发上限 |
 
 **流式（SSE）**：`GET /api/v1/{domain}/stream?...` 或 `POST` 带 `Accept: text/event-stream`，事件类型：
 
@@ -189,6 +189,14 @@
 | GET | `/meta/health` | 服务与依赖健康度 | ✅ 已实现 |
 | POST | `/ai/chat/stream` | 通用流式对话（SSE：progress / delta / done / error） | ✅ 已实现 |
 | GET | `/ai/runs` | 模型调用留痕（模型、Prompt、工具版本、耗时、尝试次数、输入输出快照） | ✅ 已实现 |
+| GET | `/ai/moderation` | 内容安全命中记录（`direction`=input\|output、命中模式、片段） | ✅ 已实现 |
+
+**底座行为约定（各域通用）**
+
+- 触发限流或并发上限：返回 `code=90004`、HTTP 429，`data.kind` 为 `rate` 或 `concurrency`；
+- 内容安全：输入与模型输出双向过滤，命中写 `moderation_logs` 并返回 `code=90003`，**不降级**；
+- 单次模型调用超时（`limits.call_timeout`）按模型不可用处理：有 fallback 走降级并标注，否则 90001；
+- 留痕 `model_runs.status`：`success` | `degraded` | `failed` | `blocked`（输出被安全策略拦截）。
 
 ---
 
@@ -200,3 +208,4 @@
 | v0.1.1 | 2026-12-30 | 标注各域归属（v3 分工）：批改域与外教界面归 B，外教编排与语音归 A，学情后端归 A | A 起草 / 待 B 确认 |
 | v0.1.2 | 2026-12-30 | AI 底座落地：`/ai/chat/stream`（SSE）与 `/ai/runs`（调用留痕）转已实现；工具注册表增加 owner 字段 | A |
 | v0.1.3 | 2026-12-30 | 外教补 `POST /tutor/sessions/{id}/finish`；写明难度自适应规则（连续 2 轮 must 降档 / 连续 3 轮无纠错升档 / 守卫轮次不计）；参数校验失败统一返回 `code=10001`（HTTP 422） | A |
+| v0.1.4 | 2026-12-30 | 内容安全闸门（输入/输出双向 + `moderation_logs` + `GET /ai/moderation`）、并发与限流（90004）、单次调用超时；`model_runs.status` 增加 `blocked` | A |

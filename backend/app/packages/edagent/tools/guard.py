@@ -2,13 +2,13 @@
 
 职责：
 1. **学科问题拦截**：虚拟外教只做语言陪练，学科问题一律转交作业批改链路；
-2. **长度与空输入**：超长或空文本直接拒绝，不浪费模型调用；
-3. **内容安全**：按配置的模式命中即拦截（模式由使用者配置，不内置词库）。
+2. **长度与空输入**：超长或空文本直接拒绝，不浪费模型调用。
+
+内容安全（按配置模式命中即拦截）已抽到 `content_guard`，输入与模型输出共用一套口径，
+业务侧统一走 `app.modules.ai.moderation`。
 """
 
 from __future__ import annotations
-
-import re
 
 TOOL_VERSION = "guard@1.0.0"
 
@@ -51,17 +51,3 @@ def is_subject_question(text: str) -> bool:
 
 def too_long(text: str, limit: int = MAX_TURN_CHARS) -> bool:
     return len(text) > limit
-
-
-def blocked_hits(text: str, patterns: list[str]) -> list[str]:
-    """按配置的正则/关键词匹配，返回命中的模式列表（空表示放行）。"""
-
-    hits: list[str] = []
-    for pattern in patterns:
-        try:
-            if re.search(pattern, text, flags=re.IGNORECASE):
-                hits.append(pattern)
-        except re.error:
-            if pattern.lower() in text.lower():
-                hits.append(pattern)
-    return hits

@@ -32,3 +32,19 @@ class ModelRun(Base):
     input_snapshot: Mapped[str] = mapped_column(Text, default="")
     output_snapshot: Mapped[str] = mapped_column(Text, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class ModerationLog(Base):
+    """内容安全闸门命中记录（输入与模型输出双向）。"""
+
+    __tablename__ = "moderation_logs"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    direction: Mapped[str] = mapped_column(String(16), default="input")  # input | output
+    target_type: Mapped[str] = mapped_column(String(32), default="")
+    target_id: Mapped[str] = mapped_column(String(64), default="")
+    task: Mapped[str] = mapped_column(String(64), default="")
+    hits: Mapped[str] = mapped_column(Text, default="")  # 命中的模式（JSON 数组）
+    excerpt: Mapped[str] = mapped_column(Text, default="")  # 命中内容片段（截断）
+    tool_version: Mapped[str] = mapped_column(String(64), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)

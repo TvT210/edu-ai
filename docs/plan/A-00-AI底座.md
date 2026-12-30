@@ -28,11 +28,38 @@
 
 ## 待办
 
+> 状态说明：`[x]` 已完成；`[ ]` 未完成，「进展」写明已落地到什么程度。
+
 - [ ] 6.1 配额与成本：按用户/任务的调用次数与 token 限额（`usage_quotas`）
-- [ ] 6.2 内容安全闸门 `content_guard`：上传资料与模型输出双向过滤，命中写 `moderation_logs`
-- [ ] 6.3 并发与限流：同一任务的并发上限、超时重试策略
+  - 进展：已按**任务**限流（`limits.rate_per_minute`），但没有按用户/班级的配额，也没有 token 计量与成本统计
+- [x] 6.2 内容安全闸门：上传资料与模型输出双向过滤，命中写 `moderation_logs`
+  - `edagent/tools/content_guard.py`：模式来自 `config.yaml` 的 `safety.blocked_patterns`，**不内置词库**；非法正则退化为字面量包含
+  - 输入侧 `screen_input`（资料上传、学生输入、通用对话）；输出侧由编排层 `output_guard` 检查，命中一律 90003，**不降级**
+  - 命中记录可用 `GET /ai/moderation` 查；流式按块检查，跨块才能拼出的模式拦不住（已在代码与契约里写明）
+- [x] 6.3 并发与限流：同一任务的并发上限、超时
+  - `edagent/limits.py`：进程内实现（多实例部署换 Redis，接口 `slot(key)` 不变），配置见 `limits.*`
+  - 超限返回 90004（HTTP 429）；单次调用超时 `limits.call_timeout` 按模型不可用处理（有 fallback 降级，否则 90001）
 - [ ] 6.4 Prompt 模板库：按任务集中管理（`prompt_templates`），与留痕里的 `prompt_version` 对应
+  - 进展：各域的 `PROMPT_VERSION` 常量与 schema 已就位，模板正文仍散落在各域 service 里
 - [ ] 6.5 真实模型接入验证：填一个自定义接口，跑通 `/meta/providers/{name}/test` 与一次结构化任务
+  - 进展：接口已实现；**还没有真实接口可验**，目前全链路靠 Mock Provider
+
+## 接入方式（各域必须遵守）
+
+各域不要自己 `Orchestrator(...)`——那样会绕开输出闸门、限流与超时。统一用：
+
+```python
+from app.modules.ai.moderation import screen_input
+from app.modules.ai.service import ai_call, make_orchestrator
+
+await screen_input(session, text=text, target_type="xxx", target_id=obj_id, task="xxx.yyy")
+
+orchestrator = make_orchestrator(session)  # 留痕 + 输出闸门 + 限流 + 超时
+async with ai_call(session, task="xxx.yyy", target_type="xxx", target_id=obj_id):
+    result = await orchestrator.run_structured(...)
+```
+
+`ai_call` 负责把编排层异常翻译成统一错误：输出被拦 → 90003（并补写 `moderation_logs`）、限流 → 90004、模型不可用 → 90001。
 
 ## 验收标准
 

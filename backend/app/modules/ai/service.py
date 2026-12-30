@@ -1,13 +1,26 @@
-"""AI 底座服务：把编排层的 run 记录落到 model_runs。"""
+"""AI 底座服务：编排器装配、调用留痕、异常翻译。
+
+各域**不要**自己 `Orchestrator(...)`：统一走 `make_orchestrator` + `ai_call`，
+这样输出安全闸门、限流、超时、留痕与错误码只在一处生效。
+"""
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.ai.models import ModelRun
+from app.core.config import get_config
+from app.core.errors import AppError, ErrorCode
+from app.core.limits import get_limiter, limit_error
+from app.modules.ai import moderation
+from app.modules.ai.models import ModelRun, ModerationLog
+from edagent.errors import ContentBlockedError, LimitError
+from edagent.llm.base import ProviderError
+from edagent.orchestrator import Orchestrator
 
 
 def make_recorder(session: AsyncSession):
@@ -20,10 +33,58 @@ def make_recorder(session: AsyncSession):
     return record
 
 
+def make_orchestrator(session: AsyncSession, *, call_timeout: float | None = None) -> Orchestrator:
+    """装配编排器：留痕 + 输出安全闸门 + 并发/限流 + 单次调用超时。"""
+
+    cfg = get_config()
+    return Orchestrator(
+        make_recorder(session),
+        output_guard=moderation.make_output_guard(),
+        limiter=get_limiter(),
+        call_timeout=cfg.limits.call_timeout if call_timeout is None else call_timeout,
+    )
+
+
+@asynccontextmanager
+async def ai_call(
+    session: AsyncSession, *, task: str, target_type: str, target_id: str = ""
+) -> AsyncIterator[None]:
+    """把编排层异常翻译成统一业务错误，并补写输出拦截留痕。
+
+    - 模型输出命中安全策略 → 写 `moderation_logs` + 90003（不降级）；
+    - 触发限流/并发上限 → 90004（HTTP 429）；
+    - 模型不可用（无 fallback 时）→ 90001（HTTP 503）。
+    """
+
+    try:
+        yield
+    except ContentBlockedError as exc:
+        await moderation.log_blocked_output(
+            session, exc, target_type=target_type, target_id=target_id, task=task
+        )
+        raise AppError(
+            ErrorCode.CONTENT_BLOCKED, "模型输出被安全策略拦截", data={"hits": exc.hits}
+        ) from exc
+    except LimitError as exc:
+        raise limit_error(exc) from exc
+    except ProviderError as exc:
+        raise AppError(ErrorCode.MODEL_UNAVAILABLE, str(exc), http_status=503) from exc
+
+
 async def list_runs(session: AsyncSession, *, limit: int = 50, task: str | None = None) -> list[ModelRun]:
     stmt = select(ModelRun).order_by(ModelRun.created_at.desc()).limit(limit)
     if task:
         stmt = stmt.where(ModelRun.task == task)
+    result = await session.execute(stmt)
+    return list(result.scalars().all())
+
+
+async def list_moderation(
+    session: AsyncSession, *, limit: int = 50, direction: str | None = None
+) -> list[ModerationLog]:
+    stmt = select(ModerationLog).order_by(ModerationLog.created_at.desc()).limit(limit)
+    if direction:
+        stmt = stmt.where(ModerationLog.direction == direction)
     result = await session.execute(stmt)
     return list(result.scalars().all())
 

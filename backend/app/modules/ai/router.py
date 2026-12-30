@@ -1,4 +1,4 @@
-"""AI 底座路由：通用流式对话（SSE）与调用留痕查询。"""
+"""AI 底座路由：通用流式对话（SSE）、调用留痕、内容安全命中记录。"""
 
 from __future__ import annotations
 
@@ -12,8 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import get_session, get_session_factory
 from app.core.errors import AppError, ok
-from app.modules.ai import service
-from edagent.orchestrator import Orchestrator
+from app.modules.ai import moderation, service
 
 router = APIRouter(prefix="/ai", tags=["AI 底座"])
 
@@ -43,15 +42,27 @@ async def chat_stream(req: ChatRequest):
         yield sse("progress", {"stage": "start"})
         # 流式响应开始后请求级依赖已不可靠，这里自己开一个会话写留痕
         async with get_session_factory()() as session:
-            orchestrator = Orchestrator(service.make_recorder(session))
             try:
-                async for piece in orchestrator.stream_text(
+                await moderation.screen_input(
+                    session,
+                    text="\n".join(m["content"] for m in messages),
+                    target_type="chat",
                     task="chat",
-                    messages=messages,
-                    prompt_version=req.prompt_version,
-                    provider_name=req.provider,
-                ):
-                    yield sse("delta", {"text": piece})
+                )
+            except AppError as exc:
+                yield sse("error", {"code": exc.code, "message": exc.message})
+                return
+
+            orchestrator = service.make_orchestrator(session)
+            try:
+                async with service.ai_call(session, task="chat", target_type="chat"):
+                    async for piece in orchestrator.stream_text(
+                        task="chat",
+                        messages=messages,
+                        prompt_version=req.prompt_version,
+                        provider_name=req.provider,
+                    ):
+                        yield sse("delta", {"text": piece})
                 yield sse("done", {"ok": True})
             except AppError as exc:
                 yield sse("error", {"code": exc.code, "message": exc.message})
@@ -75,3 +86,15 @@ async def runs(
 
     rows = await service.list_runs(session, limit=limit, task=task)
     return ok([service.run_payload(r) for r in rows])
+
+
+@router.get("/moderation")
+async def moderation_logs(
+    limit: int = 50,
+    direction: str | None = None,
+    session: AsyncSession = Depends(get_session),
+):
+    """内容安全闸门命中记录（输入与模型输出双向）。"""
+
+    rows = await service.list_moderation(session, limit=limit, direction=direction)
+    return ok([moderation.moderation_payload(r) for r in rows])

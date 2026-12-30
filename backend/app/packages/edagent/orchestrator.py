@@ -1,21 +1,27 @@
-"""AI 编排层：结构化输出校验 + 修复重试 + 降级 + 调用留痕。
+"""AI 编排层：结构化输出校验 + 修复重试 + 降级 + 调用留痕 + 输出闸门 + 限流。
 
 设计约束（见 docs/项目构想总需求.md §6 / §7）：
 - 入库的模型输出**必须**经 Pydantic 校验，失败自动修复重试并记录；
 - 模型不可用时**不静默失败**：有 fallback 就走降级并标注 degraded，否则抛 90001；
-- 每次调用写入 model_runs（模型、Prompt、工具版本、耗时、尝试次数、输入输出快照）。
+- 模型输出过内容安全闸门后才返回，命中即拦（`ContentBlockedError`），**不降级**；
+- 每次调用写入 model_runs（模型、Prompt、工具版本、耗时、尝试次数、输入输出快照）；
+- 同一任务的并发与频率由 `Limiter` 控制，超限抛 `LimitError`。
 """
 
 from __future__ import annotations
 
+import asyncio
 import time
 import uuid
 from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import Any, TypeVar
 
 from pydantic import BaseModel, ValidationError
 
+from edagent.errors import ContentBlockedError
+from edagent.limits import Limiter
 from edagent.llm.base import Message, ProviderError
 from edagent.llm.registry import get_provider
 
@@ -47,10 +53,24 @@ def _clip(text: str) -> str:
 class Orchestrator:
     """编排器：把"调模型"变成"可校验、可降级、可追溯"的一次任务。"""
 
-    def __init__(self, recorder: Callable[[dict[str, Any]], Any] | None = None) -> None:
-        """recorder：接收一条 run 记录的可调用对象（同步或异步），由业务层决定如何落库。"""
+    def __init__(
+        self,
+        recorder: Callable[[dict[str, Any]], Any] | None = None,
+        *,
+        output_guard: Callable[[str], list[str]] | None = None,
+        limiter: Limiter | None = None,
+        call_timeout: float | None = None,
+    ) -> None:
+        """recorder：接收一条 run 记录的可调用对象（同步或异步），由业务层决定如何落库。
+
+        output_guard：返回命中模式列表的纯函数；非空表示模型输出必须过闸。
+        limiter：并发与频率控制；call_timeout：单次模型调用超时（秒，0/None 表示不限）。
+        """
 
         self._recorder = recorder
+        self._output_guard = output_guard
+        self._limiter = limiter
+        self._call_timeout = call_timeout or None
 
     # ---------- 留痕 ----------
     async def _record(self, record: dict[str, Any]) -> None:
@@ -59,6 +79,29 @@ class Orchestrator:
         result = self._recorder(record)
         if hasattr(result, "__await__"):
             await result
+
+    # ---------- 闸门 / 限流 / 超时 ----------
+    def _screen(self, text: str) -> list[str]:
+        return self._output_guard(text) if self._output_guard else []
+
+    @asynccontextmanager
+    async def _slot(self, task: str) -> AsyncIterator[None]:
+        if self._limiter is None:
+            yield
+            return
+        async with self._limiter.slot(task):
+            yield
+
+    async def _complete(
+        self, provider: Any, convo: list[Message], schema_dict: dict[str, Any]
+    ) -> str:
+        call = provider.complete(convo, json_schema=schema_dict)
+        if not self._call_timeout:
+            return await call
+        try:
+            return await asyncio.wait_for(call, timeout=self._call_timeout)
+        except asyncio.TimeoutError as exc:
+            raise ProviderError(f"模型调用超时（>{self._call_timeout}s）") from exc
 
     # ---------- 结构化任务 ----------
     async def run_structured(
@@ -80,6 +123,34 @@ class Orchestrator:
         provider：可直接注入 Provider 实例（测试/特殊场景用），默认按配置取。
         """
 
+        async with self._slot(task):
+            return await self._run_structured(
+                task=task,
+                messages=messages,
+                schema=schema,
+                json_schema=json_schema,
+                prompt_version=prompt_version,
+                tool_version=tool_version,
+                provider_name=provider_name,
+                provider=provider,
+                max_attempts=max_attempts,
+                fallback=fallback,
+            )
+
+    async def _run_structured(
+        self,
+        *,
+        task: str,
+        messages: list[Message],
+        schema: type[T],
+        json_schema: dict[str, Any] | None,
+        prompt_version: str,
+        tool_version: str,
+        provider_name: str | None,
+        provider: Any | None,
+        max_attempts: int,
+        fallback: Callable[[], T] | None,
+    ) -> RunResult:
         run_id = uuid.uuid4().hex
         started = time.perf_counter()
         provider = provider or get_provider(provider_name)
@@ -87,11 +158,12 @@ class Orchestrator:
         attempts = 0
         last_error = ""
         convo: list[Message] = list(messages)
+        input_snapshot = _clip("\n".join(m["content"] for m in messages))
 
         try:
             while attempts < max_attempts:
                 attempts += 1
-                raw = await provider.complete(convo, json_schema=schema_dict)
+                raw = await self._complete(provider, convo, schema_dict)
                 try:
                     parsed = schema.model_validate_json(raw)
                 except ValidationError as exc:
@@ -102,6 +174,26 @@ class Orchestrator:
                         {"role": "user", "content": f"{REPAIR_HINT}\n校验错误：{_clip(last_error)}"},
                     ]
                     continue
+
+                hits = self._screen(raw)
+                if hits:
+                    await self._record(
+                        {
+                            "id": run_id,
+                            "task": task,
+                            "provider": provider.name,
+                            "model": getattr(provider, "model", ""),
+                            "prompt_version": prompt_version,
+                            "tool_version": tool_version,
+                            "status": "blocked",
+                            "attempts": attempts,
+                            "latency_ms": int((time.perf_counter() - started) * 1000),
+                            "error": _clip(f"输出命中安全策略：{hits}"),
+                            "input_snapshot": input_snapshot,
+                            "output_snapshot": _clip(raw),
+                        }
+                    )
+                    raise ContentBlockedError(hits, raw)
 
                 await self._record(
                     {
@@ -115,7 +207,7 @@ class Orchestrator:
                         "attempts": attempts,
                         "latency_ms": int((time.perf_counter() - started) * 1000),
                         "error": "",
-                        "input_snapshot": _clip("\n".join(m["content"] for m in messages)),
+                        "input_snapshot": input_snapshot,
                         "output_snapshot": _clip(raw),
                     }
                 )
@@ -144,7 +236,7 @@ class Orchestrator:
                     "attempts": attempts,
                     "latency_ms": int((time.perf_counter() - started) * 1000),
                     "error": _clip(last_error),
-                    "input_snapshot": _clip("\n".join(m["content"] for m in messages)),
+                    "input_snapshot": input_snapshot,
                     "output_snapshot": _clip(data.model_dump_json()),
                 }
             )
@@ -169,7 +261,7 @@ class Orchestrator:
                 "attempts": attempts,
                 "latency_ms": int((time.perf_counter() - started) * 1000),
                 "error": _clip(last_error),
-                "input_snapshot": _clip("\n".join(m["content"] for m in messages)),
+                "input_snapshot": input_snapshot,
                 "output_snapshot": "",
             }
         )
@@ -186,8 +278,33 @@ class Orchestrator:
         provider_name: str | None = None,
         provider: Any | None = None,
     ) -> AsyncIterator[str]:
-        """流式返回文本；结束时写入一次 run 记录。"""
+        """流式返回文本；结束时写入一次 run 记录。
 
+        输出闸门按**块**检查：跨块才能拼出的模式拦不住，这是流式的固有局限，
+        敏感场景请用结构化任务（整体校验后再返回）。
+        """
+
+        async with self._slot(task):
+            async for piece in self._stream_text(
+                task=task,
+                messages=messages,
+                prompt_version=prompt_version,
+                tool_version=tool_version,
+                provider_name=provider_name,
+                provider=provider,
+            ):
+                yield piece
+
+    async def _stream_text(
+        self,
+        *,
+        task: str,
+        messages: list[Message],
+        prompt_version: str,
+        tool_version: str,
+        provider_name: str | None,
+        provider: Any | None,
+    ) -> AsyncIterator[str]:
         run_id = uuid.uuid4().hex
         started = time.perf_counter()
         provider = provider or get_provider(provider_name)
@@ -198,6 +315,11 @@ class Orchestrator:
         try:
             async for piece in provider.stream(messages):
                 chunks.append(piece)
+                hits = self._screen(piece)
+                if hits:
+                    status = "blocked"
+                    error = f"输出命中安全策略：{hits}"
+                    raise ContentBlockedError(hits, "".join(chunks))
                 yield piece
         except ProviderError as exc:
             status = "failed"

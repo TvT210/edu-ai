@@ -18,7 +18,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_config
 from app.core.errors import AppError, ErrorCode
-from app.modules.ai.service import make_recorder
+from app.modules.ai.moderation import screen_input
+from app.modules.ai.service import ai_call, make_orchestrator
 from app.modules.tutor.models import TutorCorrection, TutorLevelStat, TutorSession, TutorTurn
 from app.modules.tutor.schemas import (
     LEVEL_ORDER,
@@ -29,8 +30,6 @@ from app.modules.tutor.schemas import (
     TURN_SCHEMA,
     TurnModel,
 )
-from edagent.llm.base import ProviderError
-from edagent.orchestrator import Orchestrator
 from edagent.tools import guard
 from edagent.tools.asr import ASRResult, NullASR
 from edagent.tools.tts import NullTTS, TTSResult, VoiceProfile, default_voices
@@ -276,9 +275,14 @@ async def handle_turn(
         raise AppError(ErrorCode.PARAM_MISSING, "请输入内容")
     if guard.too_long(text):
         raise AppError(ErrorCode.PARAM_MISSING, f"单轮输入不能超过 {guard.MAX_TURN_CHARS} 字")
-    blocked = guard.blocked_hits(text, get_config().tutor.blocked_patterns)
-    if blocked:
-        raise AppError(ErrorCode.CONTENT_BLOCKED, "内容被安全策略拦截", data={"hits": blocked})
+    await screen_input(
+        session,
+        text=text,
+        target_type="tutor_turn",
+        target_id=row.id,
+        task="tutor.turn",
+        extra_patterns=get_config().tutor.blocked_patterns,
+    )
 
     level = _level_of(row)
     topic = _topic_of(row)
@@ -291,8 +295,10 @@ async def handle_turn(
         guard_note = "subject_question"
         degraded = False
     else:
-        orchestrator = Orchestrator(make_recorder(session))
-        try:
+        orchestrator = make_orchestrator(session)
+        async with ai_call(
+            session, task="tutor.turn", target_type="tutor_turn", target_id=row.id
+        ):
             result = await orchestrator.run_structured(
                 task="tutor.turn",
                 messages=[
@@ -308,10 +314,8 @@ async def handle_turn(
                 max_attempts=2,
                 fallback=lambda: _rule_reply(level, topic),
             )
-            model = result.data
-            degraded = result.degraded
-        except ProviderError as exc:
-            raise AppError(ErrorCode.MODEL_UNAVAILABLE, str(exc), http_status=503) from exc
+        model = result.data
+        degraded = result.degraded
 
     # 4) 语音合成
     tts: TTSResult = await _tts().synthesize(model.reply, voice_id=row.voice_id)

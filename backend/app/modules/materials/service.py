@@ -19,15 +19,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import REPO_ROOT, get_config
 from app.core.errors import AppError, ErrorCode
-from app.modules.ai.service import make_recorder
+from app.modules.ai.moderation import screen_input
+from app.modules.ai.service import ai_call, make_orchestrator
 from app.modules.materials.models import Material, MaterialAnalysis, MaterialBlock
 from app.modules.materials.schemas import (
     PROMPT_VERSION,
     SUMMARY_SCHEMA,
     SummaryModel,
 )
-from edagent.llm.base import ProviderError
-from edagent.orchestrator import Orchestrator
 from edagent.tools.chunker import TOOL_VERSION as CHUNKER_VERSION
 from edagent.tools.chunker import split_blocks
 from edagent.tools.retriever import TOOL_VERSION as RETRIEVER_VERSION
@@ -92,10 +91,19 @@ async def create_material(
         raise AppError(ErrorCode.FILE_TOO_LARGE, f"文件超过 {get_config().storage.max_file_mb}MB 上限")
 
     material_id = uuid.uuid4().hex
+    text = _read_text(content, suffix)
+
+    # 输入闸门：命中安全策略直接拒绝，原件不落盘
+    await screen_input(
+        session,
+        text=text,
+        target_type="material",
+        target_id=material_id,
+        task="materials.upload",
+    )
+
     stored = _upload_dir() / f"{material_id}{suffix}"
     stored.write_bytes(content)
-
-    text = _read_text(content, suffix)
     blocks = split_blocks(text)
 
     material = Material(
@@ -170,8 +178,13 @@ async def analyze_material(
 
     excerpt = "\n\n".join(b.text for b in blocks)[:MAX_ANALYSIS_CHARS]
 
-    orchestrator = Orchestrator(make_recorder(session))
-    try:
+    orchestrator = make_orchestrator(session)
+    async with ai_call(
+        session,
+        task="materials.analyze",
+        target_type="material_analysis",
+        target_id=material_id,
+    ):
         result = await orchestrator.run_structured(
             task="materials.analyze",
             messages=[
@@ -192,8 +205,6 @@ async def analyze_material(
             max_attempts=2,
             fallback=None,
         )
-    except ProviderError as exc:
-        raise AppError(ErrorCode.MODEL_UNAVAILABLE, str(exc), http_status=503) from exc
 
     parsed: SummaryModel = result.data
     analysis = MaterialAnalysis(

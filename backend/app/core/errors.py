@@ -43,6 +43,7 @@ class ErrorCode:
     MODEL_UNAVAILABLE = 90001
     DEGRADED = 90002
     CONTENT_BLOCKED = 90003
+    RATE_LIMITED = 90004
 
 
 class AppError(Exception):
