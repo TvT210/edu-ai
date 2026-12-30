@@ -3,6 +3,7 @@
 规则：
 - 原件只增不改，解析与整理都是派生数据；
 - AI 结论必须经 JSON Schema 校验后才入库，并保留原文定位（evidence）；
+- evidence 入库前逐字校验：无法在原文定位的结论直接剔除，不留无据结论；
 - Provider 不可用时抛 90001，由接口层决定是否降级（当前不静默降级）。
 """
 
@@ -29,6 +30,8 @@ from app.modules.materials.schemas import (
 )
 from edagent.tools.chunker import TOOL_VERSION as CHUNKER_VERSION
 from edagent.tools.chunker import split_blocks
+from edagent.tools.citation import TOOL_VERSION as CITATION_VERSION
+from edagent.tools.citation import verify as verify_citations
 from edagent.tools.retriever import TOOL_VERSION as RETRIEVER_VERSION
 from edagent.tools.retriever import search_blocks
 
@@ -37,6 +40,49 @@ PDF_SUFFIXES = {".pdf"}
 SUPPORTED_SUFFIXES = TEXT_SUFFIXES | PDF_SUFFIXES
 
 MAX_ANALYSIS_CHARS = 6000
+
+EVIDENCE_FIELDS = ("knowledge_points", "difficult_points")
+
+
+def _apply_citations(parsed: SummaryModel, blocks: list[MaterialBlock]) -> dict:
+    """逐字校验 evidence：无法在原文定位的要点直接剔除，并给出校验摘要。
+
+    资料不臆造是红线——宁可少一条结论，也不留一条没有原文依据的结论。
+    """
+
+    payload = parsed.model_dump()
+    dropped: list[dict] = []
+    verified_count = 0
+
+    for field in EVIDENCE_FIELDS:
+        kept: list[dict] = []
+        for point in payload.get(field, []):
+            citations, unverified = verify_citations(point.get("evidence") or [], blocks)
+            if not citations:
+                dropped.append(
+                    {
+                        "field": field,
+                        "name": point.get("name") or point.get("point") or "",
+                        "reason": "evidence_not_in_source",
+                        "quotes": unverified,
+                    }
+                )
+                continue
+            verified_count += len(citations)
+            point["evidence"] = [c.quote for c in citations]
+            point["citations"] = [c.as_dict() for c in citations]
+            if unverified:
+                point["unverified_evidence"] = unverified
+            kept.append(point)
+        payload[field] = kept
+
+    payload["citation_check"] = {
+        "verified": verified_count,
+        "dropped": len(dropped),
+        "dropped_points": dropped,
+        "tool_version": CITATION_VERSION,
+    }
+    return payload
 
 
 def _upload_dir() -> Path:
@@ -169,6 +215,7 @@ async def analyze_material(
     走编排层：结构化校验 → 失败自动修复重试 → 调用留痕。
     本场景**不降级**——资料整理的结论必须来自模型，模型不可用时直接报 90001，
     不允许用空结果冒充整理成功。
+    入库前再做引用逐字校验：找不到原文依据的要点剔除（见 `_apply_citations`）。
     """
 
     material = await get_material(session, material_id)
@@ -207,6 +254,7 @@ async def analyze_material(
         )
 
     parsed: SummaryModel = result.data
+    payload = _apply_citations(parsed, blocks)
     analysis = MaterialAnalysis(
         id=uuid.uuid4().hex,
         material_id=material_id,
@@ -214,9 +262,9 @@ async def analyze_material(
         provider=result.provider,
         model=result.model,
         prompt_version=PROMPT_VERSION,
-        tool_version=CHUNKER_VERSION,
+        tool_version=f"{CHUNKER_VERSION}+{CITATION_VERSION}",
         status="done",
-        result=parsed.model_dump_json(),
+        result=json.dumps(payload, ensure_ascii=False),
     )
     session.add(analysis)
     await session.commit()

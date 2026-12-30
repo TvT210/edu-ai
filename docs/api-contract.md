@@ -53,16 +53,26 @@
 
 | 方法 | 路径 | 请求要点 | 响应要点 | 状态 |
 | --- | --- | --- | --- | --- |
-| POST | `/materials/upload` | multipart：file、title、subject、scope | `material_id`、解析任务 ID | 🟡 |
-| GET | `/materials` | 分页、学科、可见范围过滤 | 列表 | 🟡 |
-| GET | `/materials/{id}` | — | 资料详情 + 版本 | 🟡 |
-| GET | `/materials/{id}/blocks` | 页码/字符区间 | 版面块（引用定位用） | ⛔ |
-| POST | `/materials/{id}/analyze` | `type: summarize\|annotate\|analyze` | 任务 ID（异步） | ⛔ |
-| GET | `/materials/{id}/analyses` | — | 整理/分析结果列表（含模型与 Prompt 版本） | ⛔ |
+| POST | `/materials/upload` | multipart：file、title、subject、visibility | 资料 ID、文件名、大小、sha256、解析状态 | ✅ 已实现 |
+| GET | `/materials` | subject、limit | 列表 | ✅ 已实现 |
+| GET | `/materials/{id}` | — | 资料详情 | ✅ 已实现 |
+| GET | `/materials/{id}/blocks` | — | 文本块：`idx`/`page`/`text`/`char_start`/`char_end` | ✅ 已实现 |
+| POST | `/materials/{id}/analyze` | `type`、`provider` | 整理结果（含 `citation_check`，见下） | ✅ 已实现 |
+| GET | `/materials/{id}/analyses` | — | 历史整理结果（含模型与 Prompt 版本） | ✅ 已实现 |
 | POST | `/materials/{id}/chat` | 问题、是否带引用 | 流式回答 + 引用片段 | ⛔ |
-| GET | `/materials/search` | q、subject、top_k | 片段 + 出处定位 | ⛔ |
+| GET | `/materials/search` | q、subject、top_k | 片段 + 出处定位 | ✅ 已实现 |
+| POST | `/materials/search` | JSON：`q`/`subject`/`top_k` | 同上（与 GET 等价） | ✅ 已实现 |
 | POST | `/materials/{id}/share` | scope: class\|subject | 权限结果 | ⛔ |
 | DELETE | `/materials/{id}` | — | 软删除结果 | ⛔ |
+
+**引用逐字校验（资料不臆造红线）**
+
+- 文本块的 `text` 是原文的精确切片：`original[char_start:char_end] == text`，检索出处与引用定位都以此为准。
+- 整理结果里每条知识点/疑难点的 `evidence` 必须能在原文逐字找到（允许空白差异，区间仍指向原文真实位置）；
+  **找不到原文依据的要点直接剔除**，不允许"意思差不多"就保留。
+- 保留的要点带 `citations[]`（`quote`/`block_index`/`char_start`/`char_end`）；被剔除的要点记在 `citation_check.dropped_points`
+  （`field`/`name`/`reason=evidence_not_in_source`/`quotes`），界面应展示剔除数量与原因。
+- 已知局限：引用必须落在单个文本块内，跨块引用按"无法定位"剔除。
 
 ## 3. 作业与批改域
 
@@ -209,3 +219,4 @@
 | v0.1.2 | 2026-12-30 | AI 底座落地：`/ai/chat/stream`（SSE）与 `/ai/runs`（调用留痕）转已实现；工具注册表增加 owner 字段 | A |
 | v0.1.3 | 2026-12-30 | 外教补 `POST /tutor/sessions/{id}/finish`；写明难度自适应规则（连续 2 轮 must 降档 / 连续 3 轮无纠错升档 / 守卫轮次不计）；参数校验失败统一返回 `code=10001`（HTTP 422） | A |
 | v0.1.4 | 2026-12-30 | 内容安全闸门（输入/输出双向 + `moderation_logs` + `GET /ai/moderation`）、并发与限流（90004）、单次调用超时；`model_runs.status` 增加 `blocked` | A |
+| v0.1.5 | 2026-12-30 | 资料域接口状态更新为实际实现；新增引用逐字校验约定（`citations` / `citation_check`，无原文依据的要点剔除）；分块器保证区间为原文精确切片 | A |
