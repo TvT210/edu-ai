@@ -1,9 +1,19 @@
 """业务模块包：一个域一个包（router / schemas / service / models）。"""
 
 from app.modules.ai import ai_router
+from app.modules.exam import exports_router, papers_router, questions_router
 from app.modules.materials import materials_router
 from app.modules.meta.router import router as meta_router
 from app.modules.tools.router import router as tools_router
 from app.modules.tutor import tutor_router
 
-__all__ = ["ai_router", "materials_router", "meta_router", "tools_router", "tutor_router"]
+__all__ = [
+    "ai_router",
+    "materials_router",
+    "meta_router",
+    "tools_router",
+    "tutor_router",
+    "questions_router",
+    "papers_router",
+    "exports_router",
+]

@@ -36,6 +36,7 @@ providers:
 
 storage:
   upload_dir: backend/data/uploads
+  export_dir: backend/data/exports
   max_file_mb: 50
 
 # 虚拟外教（语音服务可插拔；留空表示未接入，接口会明确标注降级）

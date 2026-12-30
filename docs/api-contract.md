@@ -129,13 +129,24 @@
 
 | 方法 | 路径 | 请求要点 | 响应要点 | 状态 |
 | --- | --- | --- | --- | --- |
-| GET/POST | `/questions` | 筛选/入库 | 题库列表 | ⛔ |
-| GET | `/questions/{id}` | — | 题目详情（含解析、知识点、难度、审题状态） | ⛔ |
-| POST | `/questions/generate` | 知识点、难度、数量、题型 | 任务 ID（生成→自检→待审） | ⛔ |
-| GET | `/questions/{id}/selfcheck` | — | 自检结果（答案自洽/查重/难度） | ⛔ |
-| POST | `/questions/{id}/review` | 审核结论、修改 | 审题记录 | ⛔ |
-| POST | `/papers/compose` | 知识点范围、难度配比、题型配比、来源 | 试卷草稿（题号、分值） | ⛔ |
-| POST | `/papers/{id}/export` | 格式 docx\|pdf | 下载链接 | ⛔ |
+| GET/POST | `/questions` | 筛选（学科/状态/题型/知识点）或录入（题干、选项、答案、分值、难度、知识点） | 题库列表 | ✅ 已实现 |
+| GET | `/questions/{id}` | — | 题目详情（含解析、知识点、难度、审题状态） | ✅ 已实现 |
+| POST | `/questions/generate` | 知识点、难度、数量、题型、`provider` | `questions[]`（入库待审）与 `rejected[]`（自检未过，**不入库**） | ✅ 已实现 |
+| GET | `/questions/{id}/selfcheck` | — | 自检结果（答案自洽/查重/难度/分值） | ✅ 已实现 |
+| POST | `/questions/{id}/review` | `reviewer`、`conclusion`(pass\|reject)、`comment`、可选修改 | 题目 + 审题记录 | ✅ 已实现 |
+| POST | `/papers/compose` | `title`、`subject`、`blueprint`（题型配额、难度配比、知识点范围） | 试卷草稿（题号、分值） | ✅ 已实现 |
+| GET | `/papers/{id}` | — | 试卷草稿预览 | ✅ 已实现 |
+| POST | `/papers/{id}/export` | `format`(docx\|md)、`include_answers` | 文件名与下载地址 | ✅ 已实现 |
+| GET | `/exports/{filename}` | — | 导出文件下载 | ✅ 已实现 |
+
+**组卷域行为约定**
+
+- **题目先审后用**：题目入库即 `draft`，只有 `reviewed` 的题能被组卷抽到；审题记录只增不改。
+- **工具优先于模型**：AI 出题走结构化输出 + 逐题确定性自检（答案与选项自洽、分值、难度、查重），
+  不合格的题**不入库**，只在 `rejected[]` 里给出原因。
+- **配比不足不凑数**：可用题不够时返回 `code=40002`，`data.shortfall` 列出每个题型缺多少。
+- **难度配比**用最大余数法分配到各难度档，总题数守恒；同一题型内按知识点轮转取题，尽量覆盖不同知识点。
+- 导出格式当前支持 `docx`、`md`（`pdf` 需要外部转换器，暂不支持）；导出留痕写 `paper_exports`。
 
 ## 5. 教学工具域
 
@@ -233,3 +244,4 @@
 | v0.1.4 | 2026-12-30 | 内容安全闸门（输入/输出双向 + `moderation_logs` + `GET /ai/moderation`）、并发与限流（90004）、单次调用超时；`model_runs.status` 增加 `blocked` | A |
 | v0.1.5 | 2026-12-30 | 资料域接口状态更新为实际实现；新增引用逐字校验约定（`citations` / `citation_check`，无原文依据的要点剔除）；分块器保证区间为原文精确切片 | A |
 | v0.1.6 | 2026-12-30 | 资料域补 `POST /materials/{id}/chat`（SSE 流式问答 + 两层引用：`sources` 检索命中 / `citations` 逐字校验通过） | A |
+| v0.1.7 | 2026-12-30 | 组卷与题库域落地：题库 CRUD、AI 出题（自检不过不入库）、自检、审题（先审后用）、组卷配比、docx/md 导出 | A |

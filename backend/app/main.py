@@ -17,7 +17,16 @@ from app.core.errors import (
     unhandled_error_handler,
     validation_error_handler,
 )
-from app.modules import ai_router, materials_router, meta_router, tools_router, tutor_router
+from app.modules import (
+    ai_router,
+    exports_router,
+    materials_router,
+    meta_router,
+    papers_router,
+    questions_router,
+    tools_router,
+    tutor_router,
+)
 
 logger = logging.getLogger("edu-ai")
 
@@ -59,6 +68,9 @@ def create_app() -> FastAPI:
     app.include_router(materials_router, prefix=cfg.api_prefix)
     app.include_router(tools_router, prefix=cfg.api_prefix)
     app.include_router(tutor_router, prefix=cfg.api_prefix)
+    app.include_router(questions_router, prefix=cfg.api_prefix)
+    app.include_router(papers_router, prefix=cfg.api_prefix)
+    app.include_router(exports_router, prefix=cfg.api_prefix)
     return app
 
 

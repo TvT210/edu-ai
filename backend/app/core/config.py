@@ -41,6 +41,7 @@ class ProviderConfig(BaseModel):
 
 class StorageConfig(BaseModel):
     upload_dir: str = "backend/data/uploads"
+    export_dir: str = "backend/data/exports"
     max_file_mb: int = 50
 
 
