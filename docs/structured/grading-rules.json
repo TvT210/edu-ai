@@ -1,0 +1,67 @@
+{
+  "version": "grading-rules@1.0.0",
+  "owner": "A（冻结口径，B 实现时直接引用）",
+  "note": "判分口径以本文件为准；口径有歧义先改本文件再改实现。",
+  "rules": [
+    {
+      "id": "R-CHOICE-01",
+      "name": "单选题判分",
+      "type": "single_choice",
+      "desc": "选项与标准答案完全一致得满分，否则 0 分。选项字母大小写不敏感。"
+    },
+    {
+      "id": "R-CHOICE-02",
+      "name": "多选题部分分",
+      "type": "multi_choice",
+      "desc": "全对得满分；少选且无错选得满分的一半（向上取整到 0.5）；有错选得 0 分。"
+    },
+    {
+      "id": "R-FILL-01",
+      "name": "填空精确匹配",
+      "type": "fill_blank",
+      "desc": "忽略首尾空格、全角/半角差异与大小写后与标准答案一致即满分。"
+    },
+    {
+      "id": "R-FILL-02",
+      "name": "单位与别名",
+      "type": "fill_blank",
+      "desc": "答案可省略单位或使用等价单位；别名表见 aliases，命中任一别名即满分。"
+    },
+    {
+      "id": "R-NUM-01",
+      "name": "数值容差",
+      "type": "numeric",
+      "desc": "数值答案按容差判分：|学生值 - 标准值| <= tol 得满分，否则 0 分。默认 tol = 0.001。"
+    },
+    {
+      "id": "R-EXPR-01",
+      "name": "表达式等价",
+      "type": "expression",
+      "desc": "代数等价即判对：展开、因式分解、移项、合并同类项后相同视为等价；只做形式等价，不做数值近似。"
+    },
+    {
+      "id": "R-SUBJ-01",
+      "name": "主观题要点命中",
+      "type": "subjective",
+      "desc": "按评分要点逐条命中给参考分，输出参考分与分数区间，每条命中必须附学生作答中的原文证据；结果一律 pending_review=true，正式成绩以教师复核为准。"
+    }
+  ],
+  "aliases": {
+    "π": ["pi", "3.14", "3.1416"],
+    "厘米": ["cm", "公分"],
+    "米": ["m", "公尺"],
+    "平方米": ["m^2", "m²", "平方公尺"],
+    "千米": ["km", "公里"],
+    "千克": ["kg", "公斤"],
+    "度": ["°"]
+  },
+  "numeric_defaults": {
+    "tol": 0.001,
+    "allow_percent": false
+  },
+  "subjective_defaults": {
+    "score_range_ratio": 0.2,
+    "pending_review": true,
+    "evidence_required": true
+  }
+}

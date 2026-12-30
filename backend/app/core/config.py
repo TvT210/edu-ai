@@ -44,6 +44,27 @@ class StorageConfig(BaseModel):
     max_file_mb: int = 50
 
 
+class VoiceConfig(BaseModel):
+    """音色条目（抽象描述，实际音色由语音服务决定）。"""
+
+    voice_id: str
+    name: str
+    gender: str = "neutral"
+    speed: float = 1.0
+    pitch: float = 1.0
+    levels: list[str] = Field(default_factory=list)
+    description: str = ""
+
+
+class TutorConfig(BaseModel):
+    """虚拟外教配置。voice_provider / asr_provider 留空表示未接入语音服务。"""
+
+    voice_provider: str | None = None
+    asr_provider: str | None = None
+    voices: list[VoiceConfig] = Field(default_factory=list)
+    blocked_patterns: list[str] = Field(default_factory=list)
+
+
 class AppConfig(BaseModel):
     app_name: str = "中学 AI 学习平台"
     api_prefix: str = "/api/v1"
@@ -51,6 +72,7 @@ class AppConfig(BaseModel):
     default_provider: str | None = None
     providers: list[ProviderConfig] = Field(default_factory=list)
     storage: StorageConfig = Field(default_factory=StorageConfig)
+    tutor: TutorConfig = Field(default_factory=TutorConfig)
 
     def provider(self, name: str | None = None) -> ProviderConfig | None:
         target = name or self.default_provider

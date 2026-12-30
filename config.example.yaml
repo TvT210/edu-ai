@@ -37,3 +37,12 @@ providers:
 storage:
   upload_dir: backend/data/uploads
   max_file_mb: 50
+
+# 虚拟外教（语音服务可插拔；留空表示未接入，接口会明确标注降级）
+tutor:
+  voice_provider: null   # 语音合成实现标识，接入后填写
+  asr_provider: null     # 语音识别实现标识，接入后填写
+  # 音色表：抽象条目，实际音色由语音服务决定；留空则使用内置默认音色
+  voices: []
+  # 内容安全拦截模式（正则或关键词），命中即拦截并返回 90003
+  blocked_patterns: []

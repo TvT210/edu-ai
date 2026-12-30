@@ -76,6 +76,30 @@
 | GET | `/error-book` | 知识点、状态过滤 | 错题列表 | ⛔ |
 | POST | `/error-book/{id}/redo` | — | 重做记录 | ⛔ |
 
+**评分依据结构（`grading_details`，A 冻结，B 照此实现）**
+
+每一条得分都必须能回溯到依据，不允许只给总分。
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `item_no` | int | 题号 |
+| `point` | string | 评分要点（如"写出对称轴公式"） |
+| `hit` | bool | 该要点是否命中 |
+| `evidence` | string | 命中证据：**必须逐字来自学生作答文本**；未命中时为空 |
+| `score` / `full_score` | number | 该要点得分与满分 |
+| `rule_id` | string | 规则编号（对应 `docs/structured/grading-rules.json`） |
+| `source` | string | `rule`（规则判分）\| `ai`（模型参考分）\| `teacher`（教师复核） |
+
+**批改结果关键字段（`grading-results`）**
+
+| 字段 | 说明 |
+| --- | --- |
+| `total_score` / `full_score` | 总分与满分 |
+| `objective` | 客观题明细（题号、答案、判分规则、得分） |
+| `subjective` | 主观题：`reference_score`（参考分）、`score_range`（区间）、`pending_review`（**必须为 true**） |
+| `review` | 教师复核：修正分、评语、复核人、复核时间；**正式成绩以复核为准** |
+| `degraded` | 模型不可用时为 true，并说明降级原因 |
+
 ## 4. 组卷与题库域
 
 | 方法 | 路径 | 请求要点 | 响应要点 | 状态 |
@@ -94,12 +118,42 @@
 
 | 方法 | 路径 | 请求要点 | 响应要点 | 状态 |
 | --- | --- | --- | --- | --- |
-| POST | `/tools/function-graph` | 表达式/题目 ID、标注选项 | `graph_spec`（可直接渲染的结构） | 🟡 |
+| POST | `/tools/function-graph` | `expr`、`xmin`、`xmax`、`label`、`samples` | `graph_spec`（`points`/`zeros`/`key_points`/`axes`/`tool_version`） | ✅ 已实现 |
 | POST | `/tools/geometry-figure` | 题目 ID 或结构化参数 | `graph_spec` | ⛔ |
-| POST | `/tutor/sessions` | subject、level、voice | 会话 ID | 🟡 |
-| GET | `/tutor/sessions/{id}` | — | 会话状态、话题、难度、音色 | 🟡 |
-| POST | `/tutor/sessions/{id}/turns` | 文本或音频 | 回复、纠错明细、流式 | 🟡 |
-| POST | `/tutor/sessions/{id}/voice` | voice_id | 可用音色列表 | 🟡 |
+| GET | `/tutor/voices` | — | 音色表：`voice_id`/`name`/`gender`/`speed`/`pitch`/`levels`/`description` | ✅ 已实现 |
+| GET | `/tutor/levels` | — | 难度档位：`level`(`basic`/`zhongkao`/`gaokao`)/`name`/`max_sentence_words`/`strictness`/`topics` | ✅ 已实现 |
+| POST | `/tutor/sessions` | `subject`(默认 english)、`level`、`voice_id` | 会话：`id`/`level`/`level_name`/`voice_id`/`topic`/`topic_index`/`topics`/`turns_count`/`max_turns`/`status` | ✅ 已实现 |
+| GET | `/tutor/sessions/{id}` | — | 同上（会话状态） | ✅ 已实现 |
+| POST | `/tutor/sessions/{id}/turns` | `text` 或 `audio_ref`（二选一） | 见下方「一轮对话响应」 | ✅ 已实现 |
+| POST | `/tutor/sessions/{id}/voice` | `voice_id` | 切换后的会话状态（**即时生效**） | ✅ 已实现 |
+| POST | `/tutor/sessions/{id}/level` | `level` | 切换后的会话状态（手动切完**锁定**，不再自动升降） | ✅ 已实现 |
+
+**一轮对话响应（`data`）**
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `session_id` / `turn_idx` | string / int | 会话与轮次序号（从 1 起） |
+| `reply` | string | 外教英文回复 |
+| `corrections` | array | 纠错项：`original`/`corrected`/`error_type`(`grammar`\|`vocabulary`\|`word_order`\|`pronunciation`)/`severity`(`must`\|`suggest`\|`minor`)/`note`（中文说明） |
+| `topic` / `topic_index` | string / int | 当前话题与序号（话题清单驱动，聊够自动推进） |
+| `level` / `voice_id` | string | 当前难度与音色（可能被自动调整） |
+| `audio_ref` | string \| null | 语音合成结果；**未接入语音服务时为 null** |
+| `degraded` / `degrade_reason` | bool / string | 降级标注（模型降级或无语音服务），界面必须展示 |
+| `guard` | string | 边界守卫命中说明：`subject_question` 表示学科问题被转交批改链路 |
+| `encourage` | string | 一句中文鼓励 |
+| `tts_tool_version` | string | 工具版本留痕 |
+
+**边界与错误**
+
+| 场景 | 行为 |
+| --- | --- |
+| 学科问题（如"这道数学题怎么做"） | **不调模型**，返回 `guard=subject_question` 与转交提示，`corrections` 为空 |
+| 空输入 / 超过 400 字 | 10001 参数错误 |
+| 命中配置的拦截模式 | 90003 内容安全拦截 |
+| 语音识别置信度不足 | 50002，提示改用文字输入 |
+| 音色不存在 | 50002 |
+| 会话满 20 轮 | 会话置为 `finished`，返回 10001 提示新建会话 |
+| 模型不可用 | 退回**规则版追问**（只追问不纠错）并标 `degraded=true`；无 fallback 时 90001 |
 
 ## 6. 学情域
 

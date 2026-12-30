@@ -11,7 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import get_config
 from app.core.db import dispose_engine, init_models
 from app.core.errors import AppError, app_error_handler, unhandled_error_handler
-from app.modules import ai_router, materials_router, meta_router, tools_router
+from app.modules import ai_router, materials_router, meta_router, tools_router, tutor_router
 
 logger = logging.getLogger("edu-ai")
 
@@ -51,6 +51,7 @@ def create_app() -> FastAPI:
     app.include_router(ai_router, prefix=cfg.api_prefix)
     app.include_router(materials_router, prefix=cfg.api_prefix)
     app.include_router(tools_router, prefix=cfg.api_prefix)
+    app.include_router(tutor_router, prefix=cfg.api_prefix)
     return app
 
 
