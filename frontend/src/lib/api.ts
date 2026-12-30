@@ -3,7 +3,12 @@
  * 响应约定见 docs/api-contract.md：{ code, message, data, request_id }，code !== 0 视为失败。
  */
 
+import { mockGet, mockPost } from "@/lib/mock";
+
 export const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? "http://127.0.0.1:8000";
+
+/** mock 开关：为 1 时所有请求走本地假数据（后端未就绪时前端照常开发）。 */
+export const USE_MOCK = process.env.NEXT_PUBLIC_USE_MOCK === "1";
 
 export class ApiError extends Error {
   constructor(
@@ -22,6 +27,16 @@ type Envelope<T> = {
 };
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  if (USE_MOCK) {
+    const method = (init?.method ?? "GET").toUpperCase();
+    const payload = init?.body ? (JSON.parse(String(init.body)) as unknown) : undefined;
+    const hit = method === "POST" ? mockPost(path, payload) : mockGet(path);
+    if (!hit.found) {
+      throw new ApiError(10002, `mock 未覆盖该接口：${method} ${path}`);
+    }
+    return hit.data as T;
+  }
+
   const resp = await fetch(`${API_BASE}${path}`, {
     ...init,
     headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
