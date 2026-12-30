@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 from typing import Any
 
+from sqlalchemy import DateTime, Float, Integer
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase
 
@@ -53,6 +54,8 @@ async def init_models() -> None:
     async with get_engine().begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
 
+    await ensure_columns()
+
     # 提示词模板：内置版本入库一次（已存在不覆盖）
     try:
         from app.modules.ai.prompts import seed_builtin_prompts
@@ -61,6 +64,56 @@ async def init_models() -> None:
             await seed_builtin_prompts(session)
     except Exception:  # noqa: BLE001  # 模板种子失败不应阻塞启动
         pass
+
+
+def _default_for(column: Any) -> str | None:
+    """新列的默认值：数字用 0，文本用空串，时间列允许 NULL。"""
+
+    col_type = column.type
+    if isinstance(col_type, (DateTime,)):
+        return None
+    if isinstance(col_type, (Integer, Float)):
+        return "0"
+    return "''"
+
+
+async def ensure_columns() -> list[str]:
+    """开发期自愈：给**已存在的**表补上缺失的列。
+
+    生产环境用 Alembic 迁移；这里只解决"改了 ORM 但本地旧库没跟上"的常见情况
+    （`create_all` 不会给已有表加列）。返回补过的列说明，方便排查。
+    """
+
+    from sqlalchemy import inspect, text
+
+    added: list[str] = []
+
+    def _sync(conn) -> None:
+        inspector = inspect(conn)
+        tables = set(inspector.get_table_names())
+        for name, table in Base.metadata.tables.items():
+            if name not in tables:
+                continue
+            have = {col["name"] for col in inspector.get_columns(name)}
+            for column in table.columns:
+                if column.name in have:
+                    continue
+                ddl = (
+                    f'ALTER TABLE "{name}" ADD COLUMN "{column.name}" '
+                    f"{column.type.compile(dialect=conn.dialect)}"
+                )
+                default = _default_for(column)
+                if default is not None:
+                    ddl += f" NOT NULL DEFAULT {default}"
+                conn.execute(text(ddl))
+                added.append(f"{name}.{column.name}")
+
+    async with get_engine().begin() as conn:
+        await conn.run_sync(_sync)
+    if added:
+        logger = __import__("logging").getLogger("edu-ai")
+        logger.info("开发期补列：%s", ", ".join(added))
+    return added
 
 
 async def dispose_engine() -> None:
