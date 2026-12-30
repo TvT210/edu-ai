@@ -89,6 +89,38 @@ async def review(question_id: str, req: ReviewRequest, session: AsyncSession = D
 
 # ---------- 组卷 ----------
 
+@papers_router.get("")
+async def list_papers(
+    subject: str | None = None,
+    limit: int = Query(50, ge=1, le=200),
+    session: AsyncSession = Depends(get_session),
+):
+    """试卷草稿列表。"""
+
+    from sqlalchemy import select
+
+    from app.modules.exam.models import Paper
+
+    stmt = select(Paper).order_by(Paper.created_at.desc()).limit(limit)
+    if subject:
+        stmt = stmt.where(Paper.subject == subject)
+    result = await session.execute(stmt)
+    rows = list(result.scalars().all())
+    return ok(
+        [
+            {
+                "id": p.id,
+                "title": p.title,
+                "subject": p.subject,
+                "status": p.status,
+                "total_score": p.total_score,
+                "created_at": p.created_at.isoformat() if p.created_at else "",
+            }
+            for p in rows
+        ]
+    )
+
+
 @papers_router.post("/compose")
 async def compose(req: ComposeRequest, session: AsyncSession = Depends(get_session)):
     """按配比组卷（只用已审题；配比不足直接报错，不凑数）。"""

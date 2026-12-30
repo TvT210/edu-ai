@@ -213,3 +213,22 @@ async def test_export_docx_and_md(client):
 
     bad = await client.post(f"/api/v1/papers/{paper_id}/export", json={"format": "pdf"})
     assert bad.json()["code"] == 10001
+
+
+async def test_paper_list(client):
+    subject = _unique_subject()
+    await _reviewed_question(client, subject=subject)
+    await client.post(
+        "/api/v1/papers/compose",
+        json={
+            "title": "列表测试卷",
+            "subject": subject,
+            "blueprint": {"items": [{"question_type": "single_choice", "count": 1, "score": 3}]},
+        },
+    )
+    listed = await client.get("/api/v1/papers", params={"subject": subject})
+    body = listed.json()
+    assert body["code"] == 0
+    assert len(body["data"]) == 1
+    assert body["data"][0]["title"] == "列表测试卷"
+    assert body["data"][0]["total_score"] == 3
