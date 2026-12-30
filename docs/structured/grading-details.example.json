@@ -1,0 +1,95 @@
+{
+  "version": "grading-details-example@1.0.0",
+  "owner": "A（示例，B 照此结构落库）",
+  "note": "字段定义见 docs/api-contract.md §3「评分依据结构」；规则编号见 grading-rules.json；主观题模型输出结构见 grading-subjective.schema.json。",
+  "decisions": [
+    "教师复核以**新增**一条 source=teacher 记录留痕，原 source=ai 记录保留不覆盖；total_score 以复核结果为准。",
+    "汇总总分时同一 (item_no, point) 只取一条，优先级 teacher > ai > rule，避免复核记录与原记录重复计分。",
+    "evidence 必须逐字来自学生作答文本，未命中时为空字符串；不允许改写或概括。",
+    "score_range 按 grading-rules.json 的 score_range_ratio 计算：r = full_score × 0.2 四舍五入到 0.5。"
+  ],
+  "grading_result": {
+    "assignment_id": "assign-demo-001",
+    "submission_id": "sub-demo-001",
+    "total_score": 8,
+    "full_score": 11,
+    "degraded": false,
+    "degrade_reason": ""
+  },
+  "details": [
+    {
+      "item_no": 1,
+      "point": "单选题答案匹配",
+      "hit": true,
+      "evidence": "A",
+      "score": 3,
+      "full_score": 3,
+      "rule_id": "R-CHOICE-01",
+      "source": "rule"
+    },
+    {
+      "item_no": 2,
+      "point": "写出对称轴公式或配方过程",
+      "hit": false,
+      "evidence": "",
+      "score": 0,
+      "full_score": 2,
+      "rule_id": "R-SUBJ-01",
+      "source": "ai"
+    },
+    {
+      "item_no": 2,
+      "point": "求出顶点坐标 (2, -1)",
+      "hit": true,
+      "evidence": "顶点是 (2, -1)",
+      "score": 3,
+      "full_score": 3,
+      "rule_id": "R-SUBJ-01",
+      "source": "ai"
+    },
+    {
+      "item_no": 2,
+      "point": "说明最小值为 -1",
+      "hit": true,
+      "evidence": "最小值 -1",
+      "score": 2,
+      "full_score": 2,
+      "rule_id": "R-SUBJ-01",
+      "source": "ai"
+    },
+    {
+      "item_no": 2,
+      "point": "过程书写规范、单位与符号正确",
+      "hit": false,
+      "evidence": "",
+      "score": 0,
+      "full_score": 1,
+      "rule_id": "R-SUBJ-01",
+      "source": "ai"
+    },
+    {
+      "item_no": 2,
+      "point": "求出顶点坐标 (2, -1)",
+      "hit": true,
+      "evidence": "顶点是 (2, -1)",
+      "score": 3,
+      "full_score": 3,
+      "rule_id": "R-SUBJ-01",
+      "source": "teacher"
+    }
+  ],
+  "subjective": [
+    {
+      "item_no": 2,
+      "reference_score": 5,
+      "score_range": [3.5, 6.5],
+      "pending_review": true,
+      "review": {
+        "final_score": 5,
+        "comment": "顶点与最小值正确，缺对称轴过程，按要点给分。",
+        "reviewer": "teacher-demo",
+        "reviewed_at": "2026-12-30T10:00:00Z"
+      }
+    }
+  ]
+}

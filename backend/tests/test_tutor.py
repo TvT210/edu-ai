@@ -86,3 +86,81 @@ async def test_switch_voice_and_level(client):
     )
     assert level.json()["data"]["level"] == "gaokao"
     assert level.json()["data"]["level_name"] == "高考"
+
+
+async def test_level_adaptation_rules():
+    """难度自适应是确定性规则：连续 2 轮 must 降档、连续 3 轮无纠错升档、到顶到底不再动。"""
+
+    from app.modules.tutor.service import decide_level
+
+    assert decide_level("basic", error_streak=2, clean_streak=0) is None  # 已是最低档
+    assert decide_level("gaokao", error_streak=2, clean_streak=0) == ("zhongkao", "error_streak")
+    assert decide_level("zhongkao", error_streak=1, clean_streak=0) is None
+    assert decide_level("zhongkao", error_streak=0, clean_streak=3) == ("gaokao", "clean_streak")
+    assert decide_level("gaokao", error_streak=0, clean_streak=3) is None  # 已是最高档
+    assert decide_level("unknown", error_streak=9, clean_streak=9) is None
+
+
+async def test_two_error_turns_downgrade(client):
+    """Mock Provider 每轮固定回一条 must 纠错 → 连续两轮后降一档。"""
+
+    created = await client.post("/api/v1/tutor/sessions", json={"level": "gaokao"})
+    session_id = created.json()["data"]["id"]
+
+    first = await client.post(
+        f"/api/v1/tutor/sessions/{session_id}/turns", json={"text": "I am student."}
+    )
+    assert first.json()["data"]["level"] == "gaokao"  # 单轮不够
+
+    second = await client.post(
+        f"/api/v1/tutor/sessions/{session_id}/turns", json={"text": "He go to school."}
+    )
+    assert second.json()["data"]["level"] == "zhongkao"
+
+
+async def test_guard_turns_do_not_count(client):
+    """被守卫拦截的轮次学生并没有真正练习，不计入升档信号。"""
+
+    created = await client.post("/api/v1/tutor/sessions", json={"level": "basic"})
+    session_id = created.json()["data"]["id"]
+
+    for _ in range(3):
+        turn = await client.post(
+            f"/api/v1/tutor/sessions/{session_id}/turns", json={"text": "这道数学题怎么做？"}
+        )
+        assert turn.json()["data"]["guard"] == "subject_question"
+
+    state = await client.get(f"/api/v1/tutor/sessions/{session_id}")
+    assert state.json()["data"]["level"] == "basic"  # 没有因为 3 轮「无纠错」而升档
+
+
+async def test_finish_session(client):
+    created = await client.post("/api/v1/tutor/sessions", json={"level": "basic"})
+    session_id = created.json()["data"]["id"]
+
+    done = await client.post(f"/api/v1/tutor/sessions/{session_id}/finish")
+    assert done.json()["data"]["status"] == "finished"
+
+    again = await client.post(f"/api/v1/tutor/sessions/{session_id}/finish")
+    assert again.json()["code"] == 10001
+
+    turn = await client.post(
+        f"/api/v1/tutor/sessions/{session_id}/turns", json={"text": "hello"}
+    )
+    assert turn.json()["code"] == 10001
+
+
+async def test_validation_error_uses_unified_body(client):
+    """参数校验失败也要走统一响应体，前端按 code 判断成败。"""
+
+    created = await client.post("/api/v1/tutor/sessions", json={"level": "basic"})
+    session_id = created.json()["data"]["id"]
+
+    resp = await client.post(
+        f"/api/v1/tutor/sessions/{session_id}/turns", json={"text": "a" * 1200}
+    )
+    assert resp.status_code == 422
+    body = resp.json()
+    assert body["code"] == 10001
+    assert body["data"]["errors"][0]["field"] == "text"
+    assert body["request_id"]

@@ -27,6 +27,7 @@ class TutorSession(Base):
     topic_index: Mapped[int] = mapped_column(Integer, default=0)
     turns_count: Mapped[int] = mapped_column(Integer, default=0)
     clean_streak: Mapped[int] = mapped_column(Integer, default=0)
+    error_streak: Mapped[int] = mapped_column(Integer, default=0)
     auto_level: Mapped[int] = mapped_column(Integer, default=1)  # 1=自动调难度，0=手动锁定
     status: Mapped[str] = mapped_column(String(32), default="active")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)

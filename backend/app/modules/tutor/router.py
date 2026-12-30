@@ -96,3 +96,11 @@ async def switch_level(
 
     row = await service.switch_level(session, session_id, req.level)
     return ok(service.session_payload(row))
+
+
+@router.post("/sessions/{session_id}/finish")
+async def finish_session(session_id: str, session: AsyncSession = Depends(get_session)):
+    """学生主动结束会话（结束后不可再发轮次）。"""
+
+    row = await service.finish_session(session, session_id)
+    return ok(service.session_payload(row))

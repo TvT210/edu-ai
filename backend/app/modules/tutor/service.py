@@ -36,6 +36,8 @@ from edagent.tools.asr import ASRResult, NullASR
 from edagent.tools.tts import NullTTS, TTSResult, VoiceProfile, default_voices
 
 HISTORY_TURNS = 6
+DOWNGRADE_STREAK = 2  # 连续 2 轮出现「必须改」纠错 → 降一档
+UPGRADE_STREAK = 3  # 连续 3 轮没有任何纠错 → 升一档
 
 
 # ---------- 音色与难度 ----------
@@ -88,6 +90,26 @@ def _topic_of(session: TutorSession) -> str:
     return topics[min(session.topic_index, len(topics) - 1)]
 
 
+def decide_level(
+    current: str, *, error_streak: int, clean_streak: int
+) -> tuple[str, str] | None:
+    """难度自适应（确定性规则，不交给模型拍板）。
+
+    连续 DOWNGRADE_STREAK 轮出现「必须改」纠错 → 降一档；
+    连续 UPGRADE_STREAK 轮没有任何纠错 → 升一档。
+    返回 (新档位, 原因)；不需要调整时返回 None。
+    """
+
+    if current not in LEVEL_ORDER:
+        return None
+    idx = LEVEL_ORDER.index(current)
+    if error_streak >= DOWNGRADE_STREAK and idx > 0:
+        return LEVEL_ORDER[idx - 1], "error_streak"
+    if clean_streak >= UPGRADE_STREAK and idx + 1 < len(LEVEL_ORDER):
+        return LEVEL_ORDER[idx + 1], "clean_streak"
+    return None
+
+
 # ---------- 会话 ----------
 
 async def create_session(
@@ -107,6 +129,7 @@ async def create_session(
         topic_index=0,
         turns_count=0,
         clean_streak=0,
+        error_streak=0,
         auto_level=1,
         status="active",
     )
@@ -165,6 +188,21 @@ async def switch_level(session: AsyncSession, session_id: str, level: str) -> Tu
     row.level = level
     row.auto_level = 0
     row.topic_index = 0
+    # 手动切换后清空自适应信号，避免重新开启自动时用旧数据立刻触发升降
+    row.clean_streak = 0
+    row.error_streak = 0
+    await session.commit()
+    await session.refresh(row)
+    return row
+
+
+async def finish_session(session: AsyncSession, session_id: str) -> TutorSession:
+    """学生主动结束会话（结束后不可再发轮次）。"""
+
+    row = await get_session_row(session, session_id)
+    if row.status != "active":
+        raise AppError(ErrorCode.PARAM_MISSING, "会话已结束")
+    row.status = "finished"
     await session.commit()
     await session.refresh(row)
     return row
@@ -302,7 +340,10 @@ async def handle_turn(
 
     row.turns_count = turn_idx
     must_count = sum(1 for c in model.corrections if c.severity == "must")
-    row.clean_streak = 0 if model.corrections else row.clean_streak + 1
+    if not guard_note:
+        # 被守卫拦截的轮次学生并没有真正练习，不计入难度信号
+        row.clean_streak = 0 if model.corrections else row.clean_streak + 1
+        row.error_streak = row.error_streak + 1 if must_count else 0
 
     # 6) 话题推进：模型判定聊够，或已聊满 TURNS_PER_TOPIC 轮
     if model.topic_done or turn_idx % TURNS_PER_TOPIC == 0:
@@ -311,36 +352,26 @@ async def handle_turn(
             row.topic_index += 1
 
     # 7) 难度自适应（手动锁定后不再自动调整）
-    if row.auto_level:
-        idx = LEVEL_ORDER.index(row.level) if row.level in LEVEL_ORDER else 0
-        if must_count >= 2 and idx > 0:
-            new_level = LEVEL_ORDER[idx - 1]
+    if row.auto_level and not guard_note:
+        decision = decide_level(
+            row.level, error_streak=row.error_streak, clean_streak=row.clean_streak
+        )
+        if decision:
+            new_level, reason = decision
+            score = float(row.error_streak if reason == "error_streak" else row.clean_streak)
             session.add(
                 TutorLevelStat(
                     session_id=row.id,
                     from_level=row.level,
                     to_level=new_level,
-                    reason="too_many_must_fix",
-                    score=float(must_count),
+                    reason=reason,
+                    score=score,
                 )
             )
             row.level = new_level
             row.topic_index = 0
             row.clean_streak = 0
-        elif row.clean_streak >= 3 and idx + 1 < len(LEVEL_ORDER):
-            new_level = LEVEL_ORDER[idx + 1]
-            session.add(
-                TutorLevelStat(
-                    session_id=row.id,
-                    from_level=row.level,
-                    to_level=new_level,
-                    reason="clean_streak",
-                    score=float(row.clean_streak),
-                )
-            )
-            row.level = new_level
-            row.topic_index = 0
-            row.clean_streak = 0
+            row.error_streak = 0
 
     await session.commit()
     await session.refresh(row)

@@ -14,6 +14,9 @@
 { "code": 0, "message": "ok", "data": { }, "request_id": "uuid" }
 ```
 
+所有接口（含参数校验失败）都返回这个结构：请求体/查询参数没通过校验时返回 `code=10001`、HTTP 422，
+`data.errors` 为 `[{ "field": "text", "message": "..." }]`，前端统一按 `code` 判断成败，不要解析 `detail`。
+
 **错误码段**
 
 | 段 | 含义 | 示例 |
@@ -127,6 +130,13 @@
 | POST | `/tutor/sessions/{id}/turns` | `text` 或 `audio_ref`（二选一） | 见下方「一轮对话响应」 | ✅ 已实现 |
 | POST | `/tutor/sessions/{id}/voice` | `voice_id` | 切换后的会话状态（**即时生效**） | ✅ 已实现 |
 | POST | `/tutor/sessions/{id}/level` | `level` | 切换后的会话状态（手动切完**锁定**，不再自动升降） | ✅ 已实现 |
+| POST | `/tutor/sessions/{id}/finish` | — | 结束后的会话状态（`status=finished`，结束后不可再发轮次） | ✅ 已实现 |
+
+**难度自适应（确定性规则，不交给模型拍板）**
+
+- 连续 2 轮出现 `severity=must` 的纠错 → 降一档；连续 3 轮没有任何纠错 → 升一档（`basic` ⇄ `zhongkao` ⇄ `gaokao`）。
+- 被边界守卫拦截的轮次（如学科问题转交）**不计入**升降信号。
+- 手动调过难度（`/level`）后锁定为手动模式，不再自动升降；每次升降写一条 `tutor_level_events`（`reason`：`manual` / `error_streak` / `clean_streak`）。
 
 **一轮对话响应（`data`）**
 
@@ -153,6 +163,7 @@
 | 语音识别置信度不足 | 50002，提示改用文字输入 |
 | 音色不存在 | 50002 |
 | 会话满 20 轮 | 会话置为 `finished`，返回 10001 提示新建会话 |
+| 会话已结束（`finished`）后再发轮次或再结束一次 | 10001，提示新建会话 |
 | 模型不可用 | 退回**规则版追问**（只追问不纠错）并标 `degraded=true`；无 fallback 时 90001 |
 
 ## 6. 学情域
@@ -188,3 +199,4 @@
 | v0.1 | 2026-12-30 | 初版契约，覆盖五大域与底座 | A 起草 / 待 B 确认 |
 | v0.1.1 | 2026-12-30 | 标注各域归属（v3 分工）：批改域与外教界面归 B，外教编排与语音归 A，学情后端归 A | A 起草 / 待 B 确认 |
 | v0.1.2 | 2026-12-30 | AI 底座落地：`/ai/chat/stream`（SSE）与 `/ai/runs`（调用留痕）转已实现；工具注册表增加 owner 字段 | A |
+| v0.1.3 | 2026-12-30 | 外教补 `POST /tutor/sessions/{id}/finish`；写明难度自适应规则（连续 2 轮 must 降档 / 连续 3 轮无纠错升档 / 守卫轮次不计）；参数校验失败统一返回 `code=10001`（HTTP 422） | A |

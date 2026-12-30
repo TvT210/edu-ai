@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "主观题 AI 参考分结构化输出",
+  "version": "grading-subjective@1.0.0",
+  "owner": "A（冻结口径，B 实现时直接引用）",
+  "x-usage": "作为 Orchestrator.run_structured(schema=..., json_schema=本文件) 的 json_schema 传入；校验失败由编排层自动修复重试，仍失败则走降级（只给规则分 + 标注解析未生成），不静默返回空结果。",
+  "type": "object",
+  "properties": {
+    "score": {
+      "type": "number",
+      "minimum": 0,
+      "description": "参考分，必须等于 points 中命中要点的得分之和"
+    },
+    "score_range": {
+      "type": "array",
+      "items": { "type": "number" },
+      "minItems": 2,
+      "maxItems": 2,
+      "description": "参考区间 [下限, 上限]。r = full_score × score_range_ratio 四舍五入到 0.5；区间 = [max(0, score - r), min(full_score, score + r)]"
+    },
+    "points": {
+      "type": "array",
+      "description": "逐条评分要点，顺序与题目 points 一致，不增不减",
+      "items": {
+        "type": "object",
+        "properties": {
+          "point": { "type": "string", "description": "评分要点原文（来自题目 points）" },
+          "hit": { "type": "boolean", "description": "该要点是否命中" },
+          "evidence": {
+            "type": "string",
+            "description": "命中证据：必须逐字来自学生作答文本；未命中时为空字符串。禁止改写、概括或编造"
+          },
+          "score": { "type": "number", "minimum": 0, "description": "该要点得分；未命中为 0" }
+        },
+        "required": ["point", "hit", "evidence", "score"],
+        "additionalProperties": false
+      }
+    },
+    "pending_review": {
+      "type": "boolean",
+      "const": true,
+      "description": "主观题参考分一律待教师复核，固定为 true"
+    }
+  },
+  "required": ["score", "score_range", "points", "pending_review"],
+  "additionalProperties": false
+}

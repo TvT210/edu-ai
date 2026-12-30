@@ -6,11 +6,17 @@ import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import get_config
 from app.core.db import dispose_engine, init_models
-from app.core.errors import AppError, app_error_handler, unhandled_error_handler
+from app.core.errors import (
+    AppError,
+    app_error_handler,
+    unhandled_error_handler,
+    validation_error_handler,
+)
 from app.modules import ai_router, materials_router, meta_router, tools_router, tutor_router
 
 logger = logging.getLogger("edu-ai")
@@ -45,6 +51,7 @@ def create_app() -> FastAPI:
     )
 
     app.add_exception_handler(AppError, app_error_handler)
+    app.add_exception_handler(RequestValidationError, validation_error_handler)
     app.add_exception_handler(Exception, unhandled_error_handler)
 
     app.include_router(meta_router, prefix=cfg.api_prefix)

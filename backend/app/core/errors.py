@@ -11,6 +11,7 @@ import uuid
 from typing import Any
 
 from fastapi import Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 
@@ -87,6 +88,26 @@ def error_response(
 
 async def app_error_handler(request: Request, exc: AppError) -> JSONResponse:
     return error_response(exc.code, exc.message, exc.http_status, exc.data)
+
+
+async def validation_error_handler(
+    request: Request, exc: RequestValidationError
+) -> JSONResponse:
+    """请求体/查询参数校验失败 → 统一响应体（10001）。
+
+    不接管的话会返回 FastAPI 默认的 `{"detail": [...]}`，前端按契约解析 `code` 会失败。
+    """
+
+    items = [
+        {
+            "field": ".".join(str(part) for part in err.get("loc", ()) if part != "body"),
+            "message": err.get("msg", ""),
+        }
+        for err in exc.errors()
+    ]
+    return error_response(
+        ErrorCode.PARAM_MISSING, "参数校验失败", 422, {"errors": items}
+    )
 
 
 async def unhandled_error_handler(request: Request, exc: Exception) -> JSONResponse:
