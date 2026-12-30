@@ -25,6 +25,14 @@ class SearchRequest(BaseModel):
     top_k: int = Field(default=5, ge=1, le=20)
 
 
+class ChatRequest(BaseModel):
+    """基于资料问答（流式）。"""
+
+    question: str = Field(min_length=1, max_length=500)
+    top_k: int = Field(default=5, ge=1, le=10)
+    provider: str | None = None
+
+
 # ---------- 响应 ----------
 
 class BlockOut(BaseModel):
@@ -116,6 +124,13 @@ SUMMARY_SCHEMA: dict[str, Any] = {
 }
 
 PROMPT_VERSION = "materials-summary@v1"
+CHAT_PROMPT_VERSION = "materials-chat@v1"
+
+CHAT_SYSTEM_PROMPT = (
+    "你是中学学习资料助手。只依据【资料片段】回答问题，不要编造资料里没有的内容。"
+    "引用原文时用「」把原文逐字摘出来，并在句子后用 [n] 标注片段序号（n 从 1 开始）。"
+    "资料里找不到答案时直接说资料中没有相关内容。"
+)
 
 
 class KnowledgePointModel(BaseModel):

@@ -59,7 +59,7 @@
 | GET | `/materials/{id}/blocks` | — | 文本块：`idx`/`page`/`text`/`char_start`/`char_end` | ✅ 已实现 |
 | POST | `/materials/{id}/analyze` | `type`、`provider` | 整理结果（含 `citation_check`，见下） | ✅ 已实现 |
 | GET | `/materials/{id}/analyses` | — | 历史整理结果（含模型与 Prompt 版本） | ✅ 已实现 |
-| POST | `/materials/{id}/chat` | 问题、是否带引用 | 流式回答 + 引用片段 | ⛔ |
+| POST | `/materials/{id}/chat` | `question`、`top_k`、`provider` | SSE：`progress` / `delta` / `done`（含 `sources`/`citations`）/ `error` | ✅ 已实现 |
 | GET | `/materials/search` | q、subject、top_k | 片段 + 出处定位 | ✅ 已实现 |
 | POST | `/materials/search` | JSON：`q`/`subject`/`top_k` | 同上（与 GET 等价） | ✅ 已实现 |
 | POST | `/materials/{id}/share` | scope: class\|subject | 权限结果 | ⛔ |
@@ -73,6 +73,18 @@
 - 保留的要点带 `citations[]`（`quote`/`block_index`/`char_start`/`char_end`）；被剔除的要点记在 `citation_check.dropped_points`
   （`field`/`name`/`reason=evidence_not_in_source`/`quotes`），界面应展示剔除数量与原因。
 - 已知局限：引用必须落在单个文本块内，跨块引用按"无法定位"剔除。
+
+**基于资料问答（`POST /materials/{id}/chat`，SSE）**
+
+| 事件 | 载荷 | 说明 |
+| --- | --- | --- |
+| `progress` | `{"stage":"retrieve","percent":40,"hits":n}` | 检索完成，进入生成 |
+| `delta` | `{"text":"..."}` | 回答增量 |
+| `done` | `{"ok":true,"answer":"...","sources":[...],"citations":[...],"unverified_quotes":[...]}` | 完成；`sources` 是检索命中片段（带 `char_start`/`char_end`），`citations` 是模型引用且逐字校验通过的原文 |
+| `error` | `{"code":90001,"message":"..."}` | 失败（内容拦截 90003、限流 90004 同理） |
+
+- 检索无命中时**不调模型**：`delta` + `done` 直接返回兜底回答，`sources` 为空。
+- 模型引用必须逐字来自原文：定位不到的引用不给出处，只在 `unverified_quotes` 里列出原句。
 
 ## 3. 作业与批改域
 
@@ -220,3 +232,4 @@
 | v0.1.3 | 2026-12-30 | 外教补 `POST /tutor/sessions/{id}/finish`；写明难度自适应规则（连续 2 轮 must 降档 / 连续 3 轮无纠错升档 / 守卫轮次不计）；参数校验失败统一返回 `code=10001`（HTTP 422） | A |
 | v0.1.4 | 2026-12-30 | 内容安全闸门（输入/输出双向 + `moderation_logs` + `GET /ai/moderation`）、并发与限流（90004）、单次调用超时；`model_runs.status` 增加 `blocked` | A |
 | v0.1.5 | 2026-12-30 | 资料域接口状态更新为实际实现；新增引用逐字校验约定（`citations` / `citation_check`，无原文依据的要点剔除）；分块器保证区间为原文精确切片 | A |
+| v0.1.6 | 2026-12-30 | 资料域补 `POST /materials/{id}/chat`（SSE 流式问答 + 两层引用：`sources` 检索命中 / `citations` 逐字校验通过） | A |

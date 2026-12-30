@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import uuid
 from pathlib import Path
 
@@ -24,6 +25,8 @@ from app.modules.ai.moderation import screen_input
 from app.modules.ai.service import ai_call, make_orchestrator
 from app.modules.materials.models import Material, MaterialAnalysis, MaterialBlock
 from app.modules.materials.schemas import (
+    CHAT_PROMPT_VERSION,
+    CHAT_SYSTEM_PROMPT,
     PROMPT_VERSION,
     SUMMARY_SCHEMA,
     SummaryModel,
@@ -31,6 +34,7 @@ from app.modules.materials.schemas import (
 from edagent.tools.chunker import TOOL_VERSION as CHUNKER_VERSION
 from edagent.tools.chunker import split_blocks
 from edagent.tools.citation import TOOL_VERSION as CITATION_VERSION
+from edagent.tools.citation import locate
 from edagent.tools.citation import verify as verify_citations
 from edagent.tools.retriever import TOOL_VERSION as RETRIEVER_VERSION
 from edagent.tools.retriever import search_blocks
@@ -42,6 +46,9 @@ SUPPORTED_SUFFIXES = TEXT_SUFFIXES | PDF_SUFFIXES
 MAX_ANALYSIS_CHARS = 6000
 
 EVIDENCE_FIELDS = ("knowledge_points", "difficult_points")
+
+# 模型在回答里用「」引用的原文片段
+_QUOTE_RE = re.compile(r"「([^」]{2,})」")
 
 
 def _apply_citations(parsed: SummaryModel, blocks: list[MaterialBlock]) -> dict:
@@ -321,3 +328,61 @@ def analysis_payload(analysis: MaterialAnalysis) -> dict:
         "result": json.loads(analysis.result) if analysis.result else {},
         "created_at": analysis.created_at.isoformat() if analysis.created_at else "",
     }
+
+
+# ---------- 基于资料问答（流式） ----------
+
+async def prepare_chat(
+    session: AsyncSession, material_id: str, *, question: str, top_k: int
+) -> tuple[Material, list, list[MaterialBlock]]:
+    """检索与提问相关的片段；命中为空时上层直接给出兜底回答，不调模型。"""
+
+    material = await get_material(session, material_id)
+    blocks = await get_blocks(session, material_id)
+    hits = search_blocks(question, blocks, top_k=top_k)
+    return material, hits, blocks
+
+
+def build_chat_messages(hits: list, question: str) -> list[dict[str, str]]:
+    """把命中片段拼成带序号的上下文，让模型能标注 [n] 引用。"""
+
+    context = "\n\n".join(f"[{i}] {h.text}" for i, h in enumerate(hits, start=1))
+    return [
+        {"role": "system", "content": CHAT_SYSTEM_PROMPT},
+        {
+            "role": "user",
+            "content": f"【资料片段】\n{context}\n\n【问题】\n{question}",
+        },
+    ]
+
+
+def chat_sources(material: Material, hits: list) -> list[dict]:
+    """检索命中片段（带原文定位），作为回答的确定性引用。"""
+
+    return [
+        {
+            "material_id": material.id,
+            "material_title": material.title,
+            "block_index": h.block_index,
+            "char_start": h.char_start,
+            "char_end": h.char_end,
+            "score": h.score,
+            "text": h.text,
+            "tool_version": RETRIEVER_VERSION,
+        }
+        for h in hits
+    ]
+
+
+def verify_answer_citations(answer: str, blocks: list[MaterialBlock]) -> tuple[list[dict], list[str]]:
+    """模型引用「」里的原文逐字校验：定位不到的引用不给出处，只报数量。"""
+
+    citations: list[dict] = []
+    unverified: list[str] = []
+    for quote in _QUOTE_RE.findall(answer or ""):
+        found = locate(quote, blocks)
+        if found is None:
+            unverified.append(quote)
+        else:
+            citations.append(found.as_dict())
+    return citations, unverified

@@ -2,22 +2,31 @@
 
 from __future__ import annotations
 
+import json
+from collections.abc import AsyncIterator
+
 from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
+from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.db import get_session
-from app.core.errors import ok
+from app.core.db import get_session, get_session_factory
+from app.core.errors import AppError, ok
 from app.modules.materials import service
 from app.modules.materials.schemas import (
     AnalysisOut,
     AnalyzeRequest,
     BlockOut,
+    ChatRequest,
     MaterialOut,
     SearchHitOut,
     SearchRequest,
 )
 
 router = APIRouter(prefix="/materials", tags=["资料"])
+
+
+def sse(event: str, data: dict) -> str:
+    return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
 
 
 @router.post("/upload")
@@ -148,3 +157,79 @@ async def analyses(material_id: str, session: AsyncSession = Depends(get_session
 
     rows = await service.list_analyses(session, material_id)
     return ok([service.analysis_payload(a) for a in rows])
+
+
+@router.post("/{material_id}/chat")
+async def chat(
+    material_id: str,
+    req: ChatRequest,
+    session: AsyncSession = Depends(get_session),
+):
+    """基于资料问答：SSE 流式回答 + 引用片段。
+
+    引用分两层：
+    1. `sources`：检索命中的原文片段（带 `char_start`/`char_end`），确定性、可回溯；
+    2. `citations`：模型在回答里用「」引用的原文，经逐字校验通过才给定位；
+       校验不通过的引用不给出处，只在 `unverified_quotes` 里报数量。
+    """
+
+    # 输入闸门与存在性检查放在流式开始前，失败直接走统一响应体
+    await service.screen_input(
+        session,
+        text=req.question,
+        target_type="material_chat",
+        target_id=material_id,
+        task="materials.chat",
+    )
+    await service.get_material(session, material_id)
+
+    async def event_stream() -> AsyncIterator[str]:
+        async with get_session_factory()() as s:
+            material, hits, blocks = await service.prepare_chat(
+                s, material_id, question=req.question, top_k=req.top_k
+            )
+            sources = service.chat_sources(material, hits)
+
+            if not hits:
+                answer = "资料里没有找到与问题相关的内容，换个说法或补充资料再问。"
+                yield sse("delta", {"text": answer})
+                yield sse("done", {"ok": True, "answer": answer, "sources": [], "citations": []})
+                return
+
+            yield sse("progress", {"stage": "retrieve", "percent": 40, "hits": len(hits)})
+            orchestrator = service.make_orchestrator(s)
+            parts: list[str] = []
+            try:
+                async with service.ai_call(
+                    s, task="materials.chat", target_type="material_chat", target_id=material_id
+                ):
+                    async for piece in orchestrator.stream_text(
+                        task="materials.chat",
+                        messages=service.build_chat_messages(hits, req.question),
+                        prompt_version=service.CHAT_PROMPT_VERSION,
+                        provider_name=req.provider,
+                    ):
+                        parts.append(piece)
+                        yield sse("delta", {"text": piece})
+                answer = "".join(parts)
+                citations, unverified = service.verify_answer_citations(answer, blocks)
+                yield sse(
+                    "done",
+                    {
+                        "ok": True,
+                        "answer": answer,
+                        "sources": sources,
+                        "citations": citations,
+                        "unverified_quotes": unverified,
+                    },
+                )
+            except AppError as exc:
+                yield sse("error", {"code": exc.code, "message": exc.message})
+            except Exception as exc:  # noqa: BLE001
+                yield sse("error", {"code": 90001, "message": str(exc)})
+
+    return StreamingResponse(
+        event_stream(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
