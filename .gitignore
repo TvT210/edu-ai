@@ -11,6 +11,8 @@ __pycache__/
 backend/data/
 backend/data/**
 !backend/data/.gitkeep
+# 早期路径拼接错误留下的空目录（已从版本控制移除，可手动删除）
+backend/backend/
 
 # Node
 node_modules/

@@ -17,7 +17,7 @@ from fastapi import UploadFile
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import get_config
+from app.core.config import REPO_ROOT, get_config
 from app.core.errors import AppError, ErrorCode
 from app.modules.materials.models import Material, MaterialAnalysis, MaterialBlock
 from app.modules.materials.schemas import (
@@ -40,10 +40,12 @@ MAX_ANALYSIS_CHARS = 6000
 
 
 def _upload_dir() -> Path:
+    """上传目录：相对路径以仓库根为基准（绝对路径直接使用）。"""
+
     cfg = get_config()
     path = Path(cfg.storage.upload_dir)
     if not path.is_absolute():
-        path = (Path(__file__).resolve().parents[3] / path).resolve()
+        path = (REPO_ROOT / path).resolve()
     path.mkdir(parents=True, exist_ok=True)
     return path
 
