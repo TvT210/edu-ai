@@ -1,0 +1,252 @@
+"""资料域服务：上传解析、AI 整理分析、检索。
+
+规则：
+- 原件只增不改，解析与整理都是派生数据；
+- AI 结论必须经 JSON Schema 校验后才入库，并保留原文定位（evidence）；
+- Provider 不可用时抛 90001，由接口层决定是否降级（当前不静默降级）。
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import uuid
+from pathlib import Path
+
+from fastapi import UploadFile
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import get_config
+from app.core.errors import AppError, ErrorCode
+from app.modules.materials.models import Material, MaterialAnalysis, MaterialBlock
+from app.modules.materials.schemas import (
+    PROMPT_VERSION,
+    SUMMARY_SCHEMA,
+    SummaryModel,
+)
+from edagent.llm.base import ProviderError
+from edagent.llm.registry import get_provider
+from edagent.tools.chunker import TOOL_VERSION as CHUNKER_VERSION
+from edagent.tools.chunker import split_blocks
+from edagent.tools.retriever import TOOL_VERSION as RETRIEVER_VERSION
+from edagent.tools.retriever import search_blocks
+
+TEXT_SUFFIXES = {".txt", ".md", ".markdown", ".csv"}
+PDF_SUFFIXES = {".pdf"}
+SUPPORTED_SUFFIXES = TEXT_SUFFIXES | PDF_SUFFIXES
+
+MAX_ANALYSIS_CHARS = 6000
+
+
+def _upload_dir() -> Path:
+    cfg = get_config()
+    path = Path(cfg.storage.upload_dir)
+    if not path.is_absolute():
+        path = (Path(__file__).resolve().parents[3] / path).resolve()
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def _read_text(content: bytes, suffix: str) -> str:
+    if suffix in TEXT_SUFFIXES:
+        for encoding in ("utf-8", "utf-8-sig", "gbk"):
+            try:
+                return content.decode(encoding)
+            except UnicodeDecodeError:
+                continue
+        raise AppError(ErrorCode.PARSE_FAILED, "文本编码无法识别（仅支持 UTF-8 / GBK）")
+    if suffix in PDF_SUFFIXES:
+        try:
+            from pypdf import PdfReader
+            import io
+
+            reader = PdfReader(io.BytesIO(content))
+            return "\n\n".join((page.extract_text() or "") for page in reader.pages)
+        except AppError:
+            raise
+        except Exception as exc:  # noqa: BLE001
+            raise AppError(ErrorCode.PARSE_FAILED, f"PDF 解析失败：{exc}") from exc
+    raise AppError(
+        ErrorCode.UNSUPPORTED_FORMAT,
+        f"暂不支持的文件格式：{suffix}（当前支持 {', '.join(sorted(SUPPORTED_SUFFIXES))}）",
+    )
+
+
+async def create_material(
+    session: AsyncSession, file: UploadFile, *, title: str, subject: str, visibility: str
+) -> Material:
+    suffix = Path(file.filename or "upload.txt").suffix.lower()
+    if suffix not in SUPPORTED_SUFFIXES:
+        raise AppError(
+            ErrorCode.UNSUPPORTED_FORMAT,
+            f"暂不支持的文件格式：{suffix or '未知'}（当前支持 {', '.join(sorted(SUPPORTED_SUFFIXES))}）",
+        )
+
+    content = await file.read()
+    max_bytes = get_config().storage.max_file_mb * 1024 * 1024
+    if len(content) > max_bytes:
+        raise AppError(ErrorCode.FILE_TOO_LARGE, f"文件超过 {get_config().storage.max_file_mb}MB 上限")
+
+    material_id = uuid.uuid4().hex
+    stored = _upload_dir() / f"{material_id}{suffix}"
+    stored.write_bytes(content)
+
+    text = _read_text(content, suffix)
+    blocks = split_blocks(text)
+
+    material = Material(
+        id=material_id,
+        title=title,
+        subject=subject,
+        filename=file.filename or stored.name,
+        stored_path=str(stored),
+        sha256=hashlib.sha256(content).hexdigest(),
+        size=len(content),
+        visibility=visibility,
+        status="parsed",
+    )
+    session.add(material)
+    for block in blocks:
+        session.add(
+            MaterialBlock(
+                material_id=material_id,
+                idx=block.index,
+                page=1,
+                text=block.text,
+                char_start=block.char_start,
+                char_end=block.char_end,
+            )
+        )
+    await session.commit()
+    await session.refresh(material)
+    return material
+
+
+async def list_materials(
+    session: AsyncSession, *, subject: str | None = None, limit: int = 50
+) -> list[Material]:
+    stmt = select(Material).order_by(Material.created_at.desc()).limit(limit)
+    if subject:
+        stmt = stmt.where(Material.subject == subject)
+    result = await session.execute(stmt)
+    return list(result.scalars().all())
+
+
+async def get_material(session: AsyncSession, material_id: str) -> Material:
+    material = await session.get(Material, material_id)
+    if material is None:
+        raise AppError(ErrorCode.NOT_FOUND, f"资料不存在：{material_id}", http_status=404)
+    return material
+
+
+async def get_blocks(session: AsyncSession, material_id: str) -> list[MaterialBlock]:
+    stmt = (
+        select(MaterialBlock)
+        .where(MaterialBlock.material_id == material_id)
+        .order_by(MaterialBlock.idx)
+    )
+    result = await session.execute(stmt)
+    return list(result.scalars().all())
+
+
+async def analyze_material(
+    session: AsyncSession, material_id: str, *, provider_name: str | None = None
+) -> MaterialAnalysis:
+    material = await get_material(session, material_id)
+    blocks = await get_blocks(session, material_id)
+    if not blocks:
+        raise AppError(ErrorCode.PARSE_FAILED, "该资料没有可分析的文本块")
+
+    excerpt = "\n\n".join(b.text for b in blocks)[:MAX_ANALYSIS_CHARS]
+    provider = get_provider(provider_name)
+
+    try:
+        raw = await provider.complete(
+            [
+                {"role": "system", "content": "你是中学学习资料分析助手，只依据原文作答，输出严格遵循给定 JSON 结构。"},
+                {
+                    "role": "user",
+                    "content": f"资料标题：{material.title}\n学科：{material.subject}\n\n原文开始\n{excerpt}\n原文结束",
+                },
+            ],
+            json_schema=SUMMARY_SCHEMA,
+        )
+    except ProviderError as exc:
+        raise AppError(ErrorCode.MODEL_UNAVAILABLE, str(exc), http_status=503) from exc
+
+    try:
+        parsed = SummaryModel.model_validate_json(raw)
+    except Exception as exc:  # noqa: BLE001
+        raise AppError(
+            ErrorCode.MODEL_UNAVAILABLE,
+            f"模型输出未通过结构化校验：{exc}",
+            http_status=502,
+        ) from exc
+
+    analysis = MaterialAnalysis(
+        id=uuid.uuid4().hex,
+        material_id=material_id,
+        type="summarize",
+        provider=provider.name,
+        model=getattr(provider, "model", ""),
+        prompt_version=PROMPT_VERSION,
+        tool_version=CHUNKER_VERSION,
+        status="done",
+        result=parsed.model_dump_json(),
+    )
+    session.add(analysis)
+    await session.commit()
+    await session.refresh(analysis)
+    return analysis
+
+
+async def list_analyses(session: AsyncSession, material_id: str) -> list[MaterialAnalysis]:
+    stmt = (
+        select(MaterialAnalysis)
+        .where(MaterialAnalysis.material_id == material_id)
+        .order_by(MaterialAnalysis.created_at.desc())
+    )
+    result = await session.execute(stmt)
+    return list(result.scalars().all())
+
+
+async def search_materials(
+    session: AsyncSession, *, query: str, subject: str | None = None, top_k: int = 5
+) -> list[dict]:
+    materials = await list_materials(session, subject=subject, limit=200)
+    hits: list[dict] = []
+    for material in materials:
+        blocks = await get_blocks(session, material.id)
+        if not blocks:
+            continue
+        for hit in search_blocks(query, blocks, top_k=top_k):
+            hits.append(
+                {
+                    "material_id": material.id,
+                    "material_title": material.title,
+                    "block_index": hit.block_index,
+                    "text": hit.text,
+                    "score": hit.score,
+                    "char_start": hit.char_start,
+                    "char_end": hit.char_end,
+                    "tool_version": RETRIEVER_VERSION,
+                }
+            )
+    hits.sort(key=lambda h: h["score"], reverse=True)
+    return hits[:top_k]
+
+
+def analysis_payload(analysis: MaterialAnalysis) -> dict:
+    return {
+        "id": analysis.id,
+        "material_id": analysis.material_id,
+        "type": analysis.type,
+        "provider": analysis.provider,
+        "model": analysis.model,
+        "prompt_version": analysis.prompt_version,
+        "tool_version": analysis.tool_version,
+        "status": analysis.status,
+        "result": json.loads(analysis.result) if analysis.result else {},
+        "created_at": analysis.created_at.isoformat() if analysis.created_at else "",
+    }

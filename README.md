@@ -1,0 +1,58 @@
+# 中学 AI 学习平台（edu-ai）
+
+面向中学的 AI 学习平台：**资料 → 批改解析 → 智能组卷 → 教学工具 → 学情分析** 五条主线，
+外加"**AI 驱动层 + 标准化工具层**"的双层架构。
+
+- 需求基线：[`docs/项目构想总需求.md`](docs/项目构想总需求.md)
+- 接口契约：[`docs/api-contract.md`](docs/api-contract.md)
+- 立项与分工：[`docs/plan/00-立项与分工.md`](docs/plan/00-立项与分工.md)
+- 工程约定：[`AGENT.md`](AGENT.md)
+
+## 五条主线
+
+| 主线 | 能力 |
+| --- | --- |
+| 资料 | 原件上传、解析切块、AI 整理与跨资料问答（结论带出处定位） |
+| 批改与解析 | 客观题规则判分、主观题参考分与评分要点、解析生成、错题本 |
+| 智能组卷 | 题库、难度配比抽题、AI 出题（生成→自检→审题）、卷面导出 |
+| 教学工具 | 函数图生成、**可动函数图**、几何示意图、英语虚拟外教（难度/音色切换） |
+| 学情分析 | 学习事件采集、知识点掌握度、个人与班级画像、干预建议 |
+
+## 架构要点
+
+- **AI 驱动层**负责理解、生成、表达（资料整理、出题、解析、陪练、诊断）；
+- **标准化工具层**负责确定性处理（解析、切分、判分、检索、组卷、绘图指令、导出）；
+- **不绑定任何模型厂商**：LLM 通过可插拔 Provider 接口接入，`config.yaml` 自行填写地址与密钥；
+- **契约先行**：接口以 `docs/api-contract.md` 为准，先改契约再改代码。
+
+## 快速开始
+
+```powershell
+# 1. 后端
+Copy-Item config.example.yaml config.yaml
+cd backend
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000
+
+# 2. 前端
+cd ..\frontend
+pnpm install
+pnpm dev --port 3000
+```
+
+后端文档：<http://127.0.0.1:8000/docs>；健康检查：`GET /api/v1/meta/health`。
+
+## 目录
+
+```text
+backend/    FastAPI 后端（AI 编排 + 标准化工具箱 + 业务模块）
+frontend/   Next.js 前端（学生端 / 教师端 / 教学工具）
+docs/       需求、契约、计划、DDL、审查与缺陷记录
+deploy/     安装与部署手册
+tools/      校验与演示脚本
+```
+
+## 开发流程
+
+需求确认 → 从 `dev` 拉 `feat/A-xxx` / `feat/B-xxx` 分支 → 开发 + 测试 → PR 互审 → 合并 `dev` → 里程碑验收后并入 `main`。
