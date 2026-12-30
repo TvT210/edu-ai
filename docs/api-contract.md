@@ -118,11 +118,12 @@
 
 | 方法 | 路径 | 说明 | 状态 |
 | --- | --- | --- | --- |
-| GET | `/meta/providers` | 已启用 Provider（不含密钥） | 🟡 |
-| POST | `/meta/providers/{id}/test` | 连通性测试 | 🟡 |
-| GET | `/meta/tools` | 工具注册表（名称、版本、Schema） | 🟡 |
-| GET | `/meta/health` | 服务与依赖健康度 | 🟡 |
-| GET | `/meta/model-runs` | 模型调用记录（管理端） | ⛔ |
+| GET | `/meta/providers` | 已启用 Provider（不含密钥） | ✅ 已实现 |
+| POST | `/meta/providers/{id}/test` | 连通性测试 | ✅ 已实现 |
+| GET | `/meta/tools` | 工具注册表（名称、版本、owner、Schema） | ✅ 已实现 |
+| GET | `/meta/health` | 服务与依赖健康度 | ✅ 已实现 |
+| POST | `/ai/chat/stream` | 通用流式对话（SSE：progress / delta / done / error） | ✅ 已实现 |
+| GET | `/ai/runs` | 模型调用留痕（模型、Prompt、工具版本、耗时、尝试次数、输入输出快照） | ✅ 已实现 |
 
 ---
 
@@ -132,3 +133,4 @@
 | --- | --- | --- | --- |
 | v0.1 | 2026-12-30 | 初版契约，覆盖五大域与底座 | A 起草 / 待 B 确认 |
 | v0.1.1 | 2026-12-30 | 标注各域归属（v3 分工）：批改域与外教界面归 B，外教编排与语音归 A，学情后端归 A | A 起草 / 待 B 确认 |
+| v0.1.2 | 2026-12-30 | AI 底座落地：`/ai/chat/stream`（SSE）与 `/ai/runs`（调用留痕）转已实现；工具注册表增加 owner 字段 | A |

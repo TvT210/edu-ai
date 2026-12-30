@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import REPO_ROOT, get_config
 from app.core.errors import AppError, ErrorCode
+from app.modules.ai.service import make_recorder
 from app.modules.materials.models import Material, MaterialAnalysis, MaterialBlock
 from app.modules.materials.schemas import (
     PROMPT_VERSION,
@@ -26,7 +27,7 @@ from app.modules.materials.schemas import (
     SummaryModel,
 )
 from edagent.llm.base import ProviderError
-from edagent.llm.registry import get_provider
+from edagent.orchestrator import Orchestrator
 from edagent.tools.chunker import TOOL_VERSION as CHUNKER_VERSION
 from edagent.tools.chunker import split_blocks
 from edagent.tools.retriever import TOOL_VERSION as RETRIEVER_VERSION
@@ -155,43 +156,52 @@ async def get_blocks(session: AsyncSession, material_id: str) -> list[MaterialBl
 async def analyze_material(
     session: AsyncSession, material_id: str, *, provider_name: str | None = None
 ) -> MaterialAnalysis:
+    """AI 整理：摘要 + 知识点 + 疑难点。
+
+    走编排层：结构化校验 → 失败自动修复重试 → 调用留痕。
+    本场景**不降级**——资料整理的结论必须来自模型，模型不可用时直接报 90001，
+    不允许用空结果冒充整理成功。
+    """
+
     material = await get_material(session, material_id)
     blocks = await get_blocks(session, material_id)
     if not blocks:
         raise AppError(ErrorCode.PARSE_FAILED, "该资料没有可分析的文本块")
 
     excerpt = "\n\n".join(b.text for b in blocks)[:MAX_ANALYSIS_CHARS]
-    provider = get_provider(provider_name)
 
+    orchestrator = Orchestrator(make_recorder(session))
     try:
-        raw = await provider.complete(
-            [
-                {"role": "system", "content": "你是中学学习资料分析助手，只依据原文作答，输出严格遵循给定 JSON 结构。"},
+        result = await orchestrator.run_structured(
+            task="materials.analyze",
+            messages=[
+                {
+                    "role": "system",
+                    "content": "你是中学学习资料分析助手，只依据原文作答，输出严格遵循给定 JSON 结构。",
+                },
                 {
                     "role": "user",
                     "content": f"资料标题：{material.title}\n学科：{material.subject}\n\n原文开始\n{excerpt}\n原文结束",
                 },
             ],
+            schema=SummaryModel,
             json_schema=SUMMARY_SCHEMA,
+            prompt_version=PROMPT_VERSION,
+            tool_version=CHUNKER_VERSION,
+            provider_name=provider_name,
+            max_attempts=2,
+            fallback=None,
         )
     except ProviderError as exc:
         raise AppError(ErrorCode.MODEL_UNAVAILABLE, str(exc), http_status=503) from exc
 
-    try:
-        parsed = SummaryModel.model_validate_json(raw)
-    except Exception as exc:  # noqa: BLE001
-        raise AppError(
-            ErrorCode.MODEL_UNAVAILABLE,
-            f"模型输出未通过结构化校验：{exc}",
-            http_status=502,
-        ) from exc
-
+    parsed: SummaryModel = result.data
     analysis = MaterialAnalysis(
         id=uuid.uuid4().hex,
         material_id=material_id,
         type="summarize",
-        provider=provider.name,
-        model=getattr(provider, "model", ""),
+        provider=result.provider,
+        model=result.model,
         prompt_version=PROMPT_VERSION,
         tool_version=CHUNKER_VERSION,
         status="done",

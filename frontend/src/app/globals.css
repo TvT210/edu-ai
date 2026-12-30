@@ -4,8 +4,72 @@
 
 :root {
   color-scheme: light;
+  --brand: #2f6bff;
+  --ink: #1b2440;
+  --surface: #f2f5fb;
 }
 
 body {
-  @apply bg-slate-50 text-ink antialiased;
+  @apply bg-surface text-ink antialiased;
+  font-family:
+    "HarmonyOS Sans SC",
+    "PingFang SC",
+    "Microsoft YaHei",
+    "Noto Sans CJK SC",
+    system-ui,
+    sans-serif;
+  /* 学习机横屏/平板上避免内容贴边 */
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+/* ---------- 动效基础件 ---------- */
+
+@layer components {
+  /* 点击反馈：按下缩小、松开回弹 */
+  .tap {
+    @apply transition-transform duration-150 ease-out active:scale-[0.96];
+  }
+
+  /* 卡片悬浮抬升 */
+  .lift {
+    @apply transition-all duration-200 ease-out hover:-translate-y-0.5 hover:shadow-float;
+  }
+
+  /* 入场：可配合 style 里的 animation-delay 做错峰 */
+  .enter {
+    @apply animate-fade-up;
+  }
+
+  /* 骨架屏 */
+  .skeleton {
+    @apply rounded-card bg-gradient-to-r from-slate-100 via-slate-200/70 to-slate-100 bg-[length:200%_100%] animate-shimmer;
+  }
+
+  /* 进度条流动条纹 */
+  .progress-stripe {
+    background-image: linear-gradient(
+      45deg,
+      rgba(255, 255, 255, 0.28) 25%,
+      transparent 25%,
+      transparent 50%,
+      rgba(255, 255, 255, 0.28) 50%,
+      rgba(255, 255, 255, 0.28) 75%,
+      transparent 75%,
+      transparent
+    );
+    background-size: 32px 32px;
+    @apply animate-stripe-slide;
+  }
+}
+
+/* 尊重「减少动态效果」的系统偏好 */
+@media (prefers-reduced-motion: reduce) {
+  .tap,
+  .lift,
+  .enter,
+  .skeleton,
+  .progress-stripe {
+    animation: none !important;
+    transition: none !important;
+  }
 }

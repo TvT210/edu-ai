@@ -11,7 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import get_config
 from app.core.db import dispose_engine, init_models
 from app.core.errors import AppError, app_error_handler, unhandled_error_handler
-from app.modules import materials_router, meta_router, tools_router
+from app.modules import ai_router, materials_router, meta_router, tools_router
 
 logger = logging.getLogger("edu-ai")
 
@@ -37,7 +37,8 @@ def create_app() -> FastAPI:
 
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],
+        # 开发期允许本机任意端口（前端可能在 3000/3002/自定义端口）
+        allow_origin_regex=r"^https?://(localhost|127\.0\.0\.1)(:\d+)?$",
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
@@ -47,6 +48,7 @@ def create_app() -> FastAPI:
     app.add_exception_handler(Exception, unhandled_error_handler)
 
     app.include_router(meta_router, prefix=cfg.api_prefix)
+    app.include_router(ai_router, prefix=cfg.api_prefix)
     app.include_router(materials_router, prefix=cfg.api_prefix)
     app.include_router(tools_router, prefix=cfg.api_prefix)
     return app
