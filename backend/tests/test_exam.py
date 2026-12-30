@@ -144,6 +144,31 @@ async def test_compose_respects_difficulty_ratio(client):
     assert sorted(difficulties) == ["基础", "挑战"]
 
 
+async def test_compose_fills_other_difficulty_when_bucket_empty(client):
+    """难度配比是尽量满足：目标难度的题不够时，从其他难度补齐并如实标注实际分布。"""
+
+    subject = _unique_subject()
+    await _reviewed_question(client, subject=subject, difficulty="提高")
+
+    composed = await client.post(
+        "/api/v1/papers/compose",
+        json={
+            "title": "难度兜底卷",
+            "subject": subject,
+            "blueprint": {
+                "items": [{"question_type": "single_choice", "count": 1, "score": 3}],
+                "difficulty_ratio": {"基础": 100},
+            },
+        },
+    )
+    body = composed.json()
+    assert body["code"] == 0
+    assert len(body["data"]["items"]) == 1
+    assert body["data"]["items"][0]["difficulty"] == "提高"
+    assert body["data"]["difficulty_actual"] == {"提高": 1}
+    assert body["data"]["difficulty_target"] == {"基础": 100}
+
+
 async def test_ai_generate_rejects_mock_output(client):
     """Mock Provider 的出题结果过不了确定性自检 → 不入库，只报被拒原因。"""
 

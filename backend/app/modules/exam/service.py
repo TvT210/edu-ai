@@ -449,8 +449,12 @@ async def _select_questions(
     count: int,
     difficulty_ratio: dict[str, float],
     knowledge_points: list[str],
-) -> tuple[list[Question], int]:
-    """按题型抽题（只用已审题）；难度配比用最大余数法分配到各难度。"""
+) -> tuple[list[Question], int, list[dict[str, Any]]]:
+    """按题型抽题（只用已审题）。
+
+    难度配比是**尽量满足**：先按比例分配到各难度，某难度题不够时从其他难度补齐，
+    实际分布写在 `difficulty_actual` 里；题型题数不够才算配比不达成。
+    """
 
     rows = await list_questions(
         session,
@@ -462,18 +466,38 @@ async def _select_questions(
     if knowledge_points:
         rows = [r for r in rows if r.knowledge_point in knowledge_points]
     if not rows:
-        return [], count
+        return [], count, []
 
+    deviation: list[dict[str, Any]] = []
     if not difficulty_ratio:
         picked = _round_robin(rows, count)
-        return picked, count - len(picked)
+        return picked, count - len(picked), deviation
 
     quotas = allocate(count, difficulty_ratio)
     picked: list[Question] = []
     for difficulty, quota in quotas.items():
         bucket = [r for r in rows if r.difficulty == difficulty]
         picked.extend(_round_robin(bucket, quota))
-    return picked, count - len(picked)
+
+    if len(picked) < count:
+        used = {q.id for q in picked}
+        rest = [r for r in rows if r.id not in used]
+        extra = _round_robin(rest, count - len(picked))
+        if extra:
+            deviation.append(
+                {
+                    "question_type": question_type,
+                    "filled_by_other_difficulty": len(extra),
+                    "difficulty_counts": {
+                        d: sum(1 for q in picked + extra if q.difficulty == d)
+                        for d in {q.difficulty for q in picked + extra}
+                    },
+                }
+            )
+        picked.extend(extra)
+
+    picked = picked[:count]
+    return picked, count - len(picked), deviation
 
 
 async def compose_paper(session: AsyncSession, req: ComposeRequest) -> Paper:
@@ -489,8 +513,9 @@ async def compose_paper(session: AsyncSession, req: ComposeRequest) -> Paper:
     picked: list[Question] = []
     scores: list[float] = []
     shortfalls: list[dict[str, Any]] = []
+    deviations: list[dict[str, Any]] = []
     for item in req.blueprint.items:
-        chosen, short = await _select_questions(
+        chosen, short, deviation = await _select_questions(
             session,
             subject=req.subject,
             question_type=item.question_type,
@@ -500,6 +525,7 @@ async def compose_paper(session: AsyncSession, req: ComposeRequest) -> Paper:
         )
         picked.extend(chosen)
         scores.extend([item.score] * len(chosen))
+        deviations.extend(deviation)
         if short > 0:
             shortfalls.append(
                 {
@@ -558,10 +584,12 @@ async def get_paper_items(session: AsyncSession, paper_id: str) -> list[PaperIte
 async def paper_payload(session: AsyncSession, paper: Paper) -> dict[str, Any]:
     items = await get_paper_items(session, paper.id)
     rows = []
+    actual: dict[str, int] = {}
     for item in items:
         question = await session.get(Question, item.question_id)
         if question is None:
             continue
+        actual[question.difficulty] = actual.get(question.difficulty, 0) + 1
         rows.append(
             {
                 "item_no": item.item_no,
@@ -573,6 +601,12 @@ async def paper_payload(session: AsyncSession, paper: Paper) -> dict[str, Any]:
                 "stem": question.stem,
             }
         )
+    target: dict[str, float] = {}
+    try:
+        blueprint = json.loads(paper.blueprint or "{}")
+        target = blueprint.get("difficulty_ratio", {}) or {}
+    except json.JSONDecodeError:
+        target = {}
     return {
         "id": paper.id,
         "title": paper.title,
@@ -580,6 +614,8 @@ async def paper_payload(session: AsyncSession, paper: Paper) -> dict[str, Any]:
         "status": paper.status,
         "total_score": paper.total_score,
         "items": rows,
+        "difficulty_actual": actual,
+        "difficulty_target": target,
         "created_at": paper.created_at.isoformat() if paper.created_at else "",
     }
 

@@ -8,6 +8,8 @@
  */
 
 import { blocks, classMastery, errorBook, health, materials, searchHits, tools } from "./seed";
+import { mockCompose, mockQuestions } from "./papers";
+import type { Blueprint } from "@/lib/types";
 
 type MockResult = { found: boolean; data?: unknown };
 
@@ -20,10 +22,42 @@ export function mockGet(path: string): MockResult {
   if (path.startsWith("/api/v1/materials")) return { found: true, data: materials };
   if (path.startsWith("/api/v1/error-book")) return { found: true, data: errorBook };
   if (path.startsWith("/api/v1/classes")) return { found: true, data: classMastery };
+  if (path.startsWith("/api/v1/questions")) {
+    // 组卷页：题库列表（默认只看已审题）
+    const status = new URLSearchParams(path.split("?")[1] ?? "").get("status");
+    const list = status ? mockQuestions.filter((q) => q.status === status) : mockQuestions;
+    return { found: true, data: list };
+  }
   return NOT_FOUND;
 }
 
 export function mockPost(path: string, body?: unknown): MockResult {
+  if (path.includes("/papers/compose")) {
+    const payload = (body ?? {}) as { title?: string; subject?: string; blueprint?: Blueprint };
+    return {
+      found: true,
+      data: mockCompose(
+        payload.title ?? "mock 试卷",
+        payload.subject ?? "数学",
+        payload.blueprint ?? { items: [], difficulty_ratio: {}, knowledge_points: [] },
+      ),
+    };
+  }
+  if (path.includes("/export")) {
+    const payload = (body ?? {}) as { format?: string; include_answers?: boolean };
+    const paperId = path.split("/")[3] ?? "paper-mock-01";
+    const fmt = payload.format ?? "docx";
+    return {
+      found: true,
+      data: {
+        paper_id: paperId,
+        format: fmt,
+        filename: `${paperId}.${fmt}`,
+        download_url: `/api/v1/exports/${paperId}.${fmt}`,
+        include_answers: Boolean(payload.include_answers),
+      },
+    };
+  }
   if (path.includes("/analyze")) {
     return {
       found: true,
