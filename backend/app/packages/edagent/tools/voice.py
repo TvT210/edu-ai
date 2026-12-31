@@ -3,7 +3,7 @@
 **不绑定厂商**：按 A 自定义的 HTTP 协议调用任何自建/接入的语音服务：
 
     POST {base_url}/voices/clone
-    body: {"sample_ref": "<样本音频引用>", "name": "...", "voice_id": "..."}
+    body: {"sample_ref": "<样本音频引用>", "name": "...", "voice_id": "...", "prompt_text": "..."}
     响应: {"voice_id": "...", "status": "ready|pending|failed", "seconds": 4.2, "error": ""}
 
 克隆完成后，这个 `voice_id` 就可以直接用在 `POST {base_url}/tts` 上合成语音。
@@ -60,9 +60,21 @@ class HttpVoiceCloner:
         return headers
 
     async def clone(
-        self, *, sample_ref: str, name: str, voice_id: str = ""
+        self,
+        *,
+        sample_ref: str,
+        name: str,
+        voice_id: str = "",
+        prompt_text: str = "",
     ) -> CloneResult:
-        payload = {"sample_ref": sample_ref, "name": name, "voice_id": voice_id}
+        """prompt_text：样本音频的转写文本，传给引擎做"参考音频+文本"的克隆。"""
+
+        payload = {
+            "sample_ref": sample_ref,
+            "name": name,
+            "voice_id": voice_id,
+            "prompt_text": prompt_text,
+        }
         try:
             async with httpx.AsyncClient(timeout=self.timeout) as client:
                 resp = await client.post(

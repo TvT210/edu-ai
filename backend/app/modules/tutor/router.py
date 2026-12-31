@@ -47,6 +47,7 @@ async def clone_voice(
     name: str = Form("我的音色"),
     consent: bool = Form(False),
     consent_note: str = Form(""),
+    prompt_text: str = Form(""),
     session: AsyncSession = Depends(get_session),
     user: CurrentUser = Depends(current_user),
 ):
@@ -64,6 +65,7 @@ async def clone_voice(
         filename=sample.filename or "sample.wav",
         consent=consent,
         consent_note=consent_note,
+        prompt_text=prompt_text,
     )
     return ok(payload)
 

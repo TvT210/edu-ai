@@ -48,6 +48,7 @@ providers:
 storage:
   upload_dir: backend/data/uploads
   export_dir: backend/data/exports
+  audio_dir: backend/data/audio
   max_file_mb: 50
 
 # 虚拟外教（语音服务可插拔；留空表示未接入，接口会明确标注降级）
@@ -59,6 +60,12 @@ tutor:
   voice_token: ""        # 需要鉴权时填 ${ENV_VAR}
   tts_reference: false   # true = 接的是本地参考服务（占位音频），响应会标注
   asr_reference: false   # true = 接的是本地参考服务（回显），结果不直接采信
+  # 声音克隆：填 http 即走 HTTP 克隆服务，留空表示未接入
+  # 真实引擎（CosyVoice）部署与配置见 deploy/voice-service.md
+  clone_provider: null
+  clone_base_url: ""
+  clone_reference: false
+  min_sample_seconds: 3.0
   # 音色表：抽象条目，实际音色由语音服务决定；留空则使用内置默认音色
   voices: []
   # 内容安全拦截模式（正则或关键词），命中即拦截并返回 90003

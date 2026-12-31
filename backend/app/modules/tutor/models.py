@@ -94,6 +94,7 @@ class VoiceProfile(Base):
     name: Mapped[str] = mapped_column(String(64), default="我的音色")
     voice_id: Mapped[str] = mapped_column(String(64), default="", index=True)
     source_ref: Mapped[str] = mapped_column(String(512), default="")  # 样本音频本地路径
+    prompt_text: Mapped[str] = mapped_column(Text, default="")  # 样本转写文本（有它克隆相似度更好）
     sample_seconds: Mapped[float] = mapped_column(Float, default=0.0)
     status: Mapped[str] = mapped_column(String(32), default="pending", index=True)
     provider: Mapped[str] = mapped_column(String(64), default="")

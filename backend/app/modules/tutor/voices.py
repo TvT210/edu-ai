@@ -106,6 +106,7 @@ def profile_payload(row: VoiceProfile) -> dict[str, Any]:
         "provider": row.provider,
         "consent": bool(row.consent),
         "consent_note": row.consent_note,
+        "prompt_text": row.prompt_text,
         "error": row.error,
         "created_at": row.created_at.isoformat() if row.created_at else "",
     }
@@ -120,6 +121,7 @@ async def clone_voice(
     filename: str,
     consent: bool,
     consent_note: str = "",
+    prompt_text: str = "",
 ) -> dict[str, Any]:
     """上传样本 → 调克隆服务 → 落库（失败也落档，便于界面如实展示）。"""
 
@@ -171,13 +173,16 @@ async def clone_voice(
             "reason": "未配置声音克隆服务，本次没有生成可用音色",
         }
 
-    result = await cloner.clone(sample_ref=str(path), name=name)
+    result = await cloner.clone(
+        sample_ref=str(path), name=name, prompt_text=prompt_text
+    )
     row = VoiceProfile(
         id=uuid.uuid4().hex,
         user_id=user_id,
         name=name,
         voice_id=result.voice_id,
         source_ref=str(path),
+        prompt_text=prompt_text,
         sample_seconds=round(result.seconds or seconds, 2),
         status=result.status,
         provider=cloner.name,

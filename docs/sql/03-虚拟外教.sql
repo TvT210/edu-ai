@@ -69,6 +69,7 @@ CREATE TABLE IF NOT EXISTS voice_profiles (
     name            VARCHAR(64)  NOT NULL DEFAULT '我的音色',
     voice_id        VARCHAR(64)  NOT NULL DEFAULT '',
     source_ref      VARCHAR(512) NOT NULL DEFAULT '',      -- 样本音频本地路径
+    prompt_text     TEXT         NOT NULL DEFAULT '',      -- 样本转写文本（有它克隆相似度更好）
     sample_seconds DOUBLE PRECISION NOT NULL DEFAULT 0,
     status          VARCHAR(32)  NOT NULL DEFAULT 'pending', -- pending | ready | failed
     provider        VARCHAR(64)  NOT NULL DEFAULT '',

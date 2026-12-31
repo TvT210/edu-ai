@@ -181,7 +181,7 @@
 | POST | `/tools/function-graph` | `expr`、`xmin`、`xmax`、`label`、`samples` | `graph_spec`（`points`/`zeros`/`key_points`/`axes`/`tool_version`） | ✅ 已实现 |
 | POST | `/tools/geometry-figure` | 题目 ID 或结构化参数 | `graph_spec` | ⛔ |
 | GET | `/tutor/voices` | — | 音色表：`voice_id`/`name`/`gender`/`speed`/`pitch`/`levels`/`description`；本人克隆音色带 `cloned=true`/`status` | ✅ 已实现 |
-| POST | `/tutor/voices/clone` | multipart：`sample`（声音样本）、`name`、`consent`（**必填为真**）、`consent_note` | 克隆档案：`id`/`voice_id`/`status`(pending\|ready\|failed)/`sample_seconds`/`degraded`/`reason` | ✅ 已实现 |
+| POST | `/tutor/voices/clone` | multipart：`sample`（声音样本）、`name`、`consent`（**必填为真**）、`consent_note`、`prompt_text`（样本转写文本，可选） | 克隆档案：`id`/`voice_id`/`status`(pending\|ready\|failed)/`sample_seconds`/`degraded`/`reason` | ✅ 已实现 |
 | GET | `/tutor/voices/{id}` | — | 克隆音色状态（仅本人可见） | ✅ 已实现 |
 | DELETE | `/tutor/voices/{id}` | — | 删除克隆音色（连同样本文件） | ✅ 已实现 |
 | GET | `/tutor/levels` | — | 难度档位：`level`(`basic`/`zhongkao`/`gaokao`)/`name`/`max_sentence_words`/`strictness`/`topics` | ✅ 已实现 |
@@ -329,9 +329,12 @@
 | --- | --- | --- |
 | 语音合成 TTS | `POST {base_url}/tts`，`{"text","voice_id","speed"}` | 二进制 `audio/wav`（落盘后返回 `audio_ref`）或 JSON `{"audio_ref":"..."}` |
 | 语音识别 ASR | `POST {base_url}/asr`，`{"audio_ref"}` | JSON `{"text","confidence"}`（0~1） |
-| 声音克隆 | `POST {base_url}/voices/clone`，`{"sample_ref","name","voice_id"}` | JSON `{"voice_id","status":"ready\|pending\|failed","seconds","error"}` |
+| 声音克隆 | `POST {base_url}/voices/clone`，`{"sample_ref","name","voice_id","prompt_text"}` | JSON `{"voice_id","status":"ready\|pending\|failed","seconds","error"}` |
 
 - 克隆得到的 `voice_id` 直接用于 `POST {base_url}/tts`；
+- **`prompt_text`（样本转写文本）** 建议传：有它引擎能走"参考音频+文本"的克隆（相似度明显更好），没有就退回只靠参考音频的跨语种克隆；
+- 已实现适配器：`tools/voice_adapter_cosyvoice.py`（把本协议翻译成 CosyVoice 的 `/inference_zero_shot` /
+  `/inference_cross_lingual`，并把上游返回的**裸 int16 PCM** 包成 WAV）；部署见 `deploy/voice-service.md`；
 - 合成失败 → 降级为纯文本并在响应里标 `degraded` + 原因；识别置信不足 → 50002 提示改用文字输入，**不猜内容**；
 - 接入本地参考服务（`tools/local_voice_server.py`）时把 `tutor.tts_reference` / `tutor.asr_reference` 打开，
   响应会明确标注"占位音频 / 回显输入"，不会让人误以为是真实识别与合成。
@@ -368,3 +371,4 @@
 | v0.1.12 | 2026-12-30 | 配额与成本：新增 `usage_quotas` 表、`GET /ai/usage/{user_id}`、`PUT /ai/quotas/{user_id}`（教师权限）；超额返回 90005；token 为估算值并在接口标明 | A |
 | v0.1.13 | 2026-12-30 | 题目切分工具（`question_splitter`，A 冻结共享件）+ `POST /materials/{id}/split-questions`（入库为待补答案的草稿，审题通过前必须补答案）；学情事件支持 `idempotency_key` 去重上报 | A |
 | v0.1.14 | 2026-12-30 | 声音克隆（`voice_profiles` + 四个接口 + 克隆协议 + 授权留痕与仅本人可用）；外教回复 SSE（`turns/stream`）；自然交流（`follow_up` + 提示词 v2：先答后纠错/追问/少打断）；PDF 按 layout 提取并带真实页码 | A |
+| v0.1.15 | 2026-12-31 | 克隆协议补 `prompt_text`（样本转写文本，提升克隆相似度）；新增 CosyVoice 适配器 `tools/voice_adapter_cosyvoice.py` 与 GPU 部署文档 `deploy/voice-service.md` | A |
