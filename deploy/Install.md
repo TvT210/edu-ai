@@ -41,6 +41,22 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000
 ```
 
+### 2.1 数据库迁移（部署必做，开发可跳过）
+
+生产用 **Alembic 迁移**，不用 `create_all` 建表；数据库地址同样来自 `config.yaml`：
+
+```powershell
+cd backend
+.\.venv\Scripts\python.exe -m alembic upgrade head        # 应用到最新版本
+.\.venv\Scripts\python.exe -m alembic current               # 看当前版本
+.\.venv\Scripts\python.exe -m alembic revision --autogenerate -m "说明"   # 改了 ORM 后生成新版本
+```
+
+- 迁移目录：`backend/migrations/`（`env.py` 读 `config.yaml`，含 `${ENV_VAR}` 展开）；
+- 当前版本：`0001_initial_schema`（19 张表，一次建齐）；
+- 开发期 `create_all` 仍可用，并会在启动时给旧库**自动补列**（只增列，不改结构）；
+- DDL 草案与 ORM 的对照检查：`python tools/verify_ddl.py`（两处不一致会直接报出来）。
+
 自检：
 
 ```powershell
