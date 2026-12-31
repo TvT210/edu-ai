@@ -1,7 +1,7 @@
 {
-  "version": "grading-testset@1.0.0",
+  "version": "grading-testset@1.1.0",
   "owner": "A（出题与口径冻结，B 的判分实现以此回归）",
-  "note": "客观题判分一致率必须 100%；主观题核对参考分区间与要点命中。题目答案可用 sympy/numpy 复核。",
+  "note": "客观题判分一致率必须 100%；主观题核对参考分区间与要点命中。题目答案可用 sympy/numpy 复核。v1.1.0（2026-12-31，B 线代做期间）：补 6 道客观题，覆盖大小写、多选顺序、分数与小数、常数除法等归一分支；口径规则未变。",
   "objective": [
     { "id": "obj-001", "type": "single_choice", "rule": "R-CHOICE-01", "full_score": 3,
       "stem": "二次函数 y = x^2 - 4x + 3 的对称轴是（ ）",
@@ -70,7 +70,22 @@
       "stem": "把 x^2 - 9 因式分解：______", "answer": "(x+3)*(x-3)",
       "equivalent": ["(x-3)*(x+3)", "(x+3)(x-3)", "(x-3)(x+3)"] },
     { "id": "obj-024", "type": "expression", "rule": "R-EXPR-01", "full_score": 4,
-      "stem": "化简 2(x+3) - x：______", "answer": "x + 6", "equivalent": ["x+6", "6 + x"] }
+      "stem": "化简 2(x+3) - x：______", "answer": "x + 6", "equivalent": ["x+6", "6 + x"] },
+
+    { "id": "obj-025", "type": "numeric", "rule": "R-NUM-01", "full_score": 3,
+      "stem": "1/4 的小数是 ______", "answer": 0.25, "tol": 0.001 },
+    { "id": "obj-026", "type": "multi_choice", "rule": "R-CHOICE-02", "full_score": 4,
+      "stem": "下列各式中，属于二次函数的有（ ）",
+      "options": { "A": "y = x^2", "B": "y = 2x + 1", "C": "y = 1/x", "D": "y = x + 3" }, "answer": ["B", "A"] },
+    { "id": "obj-027", "type": "fill_blank", "rule": "R-FILL-01", "full_score": 3,
+      "stem": "写出 apple 的复数形式：______", "answer": "apples", "aliases": ["apples"] },
+    { "id": "obj-028", "type": "expression", "rule": "R-EXPR-01", "full_score": 4,
+      "stem": "化简 x/2：______", "answer": "x/2", "equivalent": ["0.5*x", "x*0.5", "x / 2"] },
+    { "id": "obj-029", "type": "single_choice", "rule": "R-CHOICE-01", "full_score": 3,
+      "stem": "一个三角形的两个内角分别是 50° 和 60°，第三个内角是（ ）",
+      "options": { "A": "60°", "B": "70°", "C": "80°", "D": "90°" }, "answer": "B" },
+    { "id": "obj-030", "type": "numeric", "rule": "R-NUM-01", "full_score": 3,
+      "stem": "16 的平方根是 ______", "answer": 4, "tol": 0.001 }
   ],
   "subjective": [
     { "id": "subj-001", "rule": "R-SUBJ-01", "full_score": 8,

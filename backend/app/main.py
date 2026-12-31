@@ -20,7 +20,11 @@ from app.core.errors import (
 from app.modules import (
     ai_router,
     analytics_router,
+    assignments_router,
+    error_book_router,
     exports_router,
+    grading_results_router,
+    grading_tasks_router,
     materials_router,
     meta_router,
     papers_router,
@@ -73,6 +77,10 @@ def create_app() -> FastAPI:
     app.include_router(papers_router, prefix=cfg.api_prefix)
     app.include_router(exports_router, prefix=cfg.api_prefix)
     app.include_router(analytics_router, prefix=cfg.api_prefix)
+    app.include_router(assignments_router, prefix=cfg.api_prefix)
+    app.include_router(grading_tasks_router, prefix=cfg.api_prefix)
+    app.include_router(grading_results_router, prefix=cfg.api_prefix)
+    app.include_router(error_book_router, prefix=cfg.api_prefix)
     return app
 
 
