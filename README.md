@@ -86,8 +86,30 @@ backend/    FastAPI 后端（AI 编排 + 标准化工具箱 + 业务模块）
 frontend/   Next.js 前端（学生端 / 教师端 / 教学工具）
 docs/       需求、契约、计划、DDL、审查与缺陷记录
 deploy/     安装与部署手册
-tools/      校验与演示脚本
+tools/      校验、演示与本地参考服务脚本
 ```
+
+## 一致性自检（提交前跑一遍）
+
+```powershell
+cd backend
+.\.venv\Scripts\python.exe -m pytest -q          # 88 项单测
+cd ..
+python tools\verify_contract.py                   # 契约 ↔ 实现逐条对照
+python tools\verify_ddl.py                        # DDL ↔ ORM 对照
+python tools\verify_grading_testset.py            # 判分测试集自洽
+```
+
+## 演示数据与自审材料
+
+```powershell
+# 一键灌演示数据：题库（已审）+ 3 份资料 + AI 整理 + 组卷 + 导出 docx
+backend\.venv\Scripts\python.exe tools\seed_demo.py --base http://127.0.0.1:8000 --all
+```
+
+- A 端自审记录（含十二条红线逐条核对）：[`docs/review/a-self-review.md`](docs/review/a-self-review.md)
+- 缺陷登记（已修 D-xx / 未解决 O-xx）：[`docs/defects.md`](docs/defects.md)
+- B 接入指南（十分钟上手）：[`docs/onboarding-B.md`](docs/onboarding-B.md)
 
 ## 分工与并行开发
 

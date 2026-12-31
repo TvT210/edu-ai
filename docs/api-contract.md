@@ -156,6 +156,7 @@
 | GET | `/questions/{id}/selfcheck` | — | 自检结果（答案自洽/查重/难度/分值） | ✅ 已实现 |
 | POST | `/questions/{id}/review` | `reviewer`、`conclusion`(pass\|reject)、`comment`、可选修改 | 题目 + 审题记录 | ✅ 已实现 |
 | POST | `/papers/compose` | `title`、`subject`、`blueprint`（题型配额、难度配比、知识点范围） | 试卷草稿（题号、分值） | ✅ 已实现 |
+| GET | `/papers` | subject、limit | 试卷草稿列表 | ✅ 已实现 |
 | GET | `/papers/{id}` | — | 试卷草稿预览 | ✅ 已实现 |
 | POST | `/papers/{id}/export` | `format`(docx\|md)、`include_answers` | 文件名与下载地址 | ✅ 已实现 |
 | GET | `/exports/{filename}` | — | 导出文件下载 | ✅ 已实现 |
@@ -187,6 +188,7 @@
 | POST | `/tutor/sessions/{id}/voice` | `voice_id` | 切换后的会话状态（**即时生效**） | ✅ 已实现 |
 | POST | `/tutor/sessions/{id}/level` | `level` | 切换后的会话状态（手动切完**锁定**，不再自动升降） | ✅ 已实现 |
 | POST | `/tutor/sessions/{id}/finish` | — | 结束后的会话状态（`status=finished`，结束后不可再发轮次） | ✅ 已实现 |
+| GET | `/tutor/audio/{filename}` | — | 取回语音合成的音频文件（只允许音频目录内的文件） | ✅ 已实现 |
 
 **难度自适应（确定性规则，不交给模型拍板）**
 

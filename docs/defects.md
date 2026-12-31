@@ -1,0 +1,39 @@
+# 缺陷登记（Defects）
+
+> 规则：**发现了就登记，不藏**。已修的写清处理方式与验证方式；未修的写清影响与计划。
+> B 端发现的缺陷也追加到这里（追加在表尾，编号递增）。
+
+## 已修复
+
+| 编号 | 现象 | 影响 | 处理 | 验证 |
+| --- | --- | --- | --- | --- |
+| D-01 | 请求参数校验失败时返回 FastAPI 默认 `{"detail":[...]}` | 破坏统一响应体，前端按 `code` 判断会落空 | 增加 `RequestValidationError` 处理器，统一 `code=10001`（HTTP 422） | `test_tutor.py::test_validation_error_uses_unified_body` |
+| D-02 | 分块器合并段落时重新拼接文本，块区间与原文错位 1 字符 | 引用定位点不准（依据可回溯受损） | `chunker@1.1.0` 改为按原文精确切片，区间保证 `原文[char_start:char_end] == 块文本` | `test_chunker.py` 三个用例 |
+| D-03 | 本地旧库缺新列，上传直接 500（`OperationalError`） | 改了 ORM 就起不来 | 启动时 `ensure_columns()` 自动补列；生产走 Alembic | 实测：上传→共享→越权→软删→恢复全通 |
+| D-04 | `alembic.ini` 里写中文注释，alembic 读取直接崩 | 迁移命令跑不起来 | `alembic.ini` 保持纯 ASCII（alembic 用系统 locale 读） | `alembic upgrade head` 跑通 |
+| D-05 | 难度配比在小题数下过刚（要 1 道基础题、题库只有提高题 → 整卷失败） | 组卷不可用 | 改为"尽量满足"：某难度没题就从其他难度补齐，实际分布如实标注 `difficulty_actual` | `test_exam.py::test_compose_fills_other_difficulty_when_bucket_empty` |
+| D-06 | 掌握度样本不足（只有 2 条记录）也照样给数 | 数字不可信 | 样本 < 5 条一律 `mastery=null`，全部不足返 60001 | `test_analytics.py::test_sample_insufficient_returns_60001` |
+| D-07 | 演示脚本把 API 前缀拼了两遍，接口全 404 | 脚本不可用 | 修正调用路径 | `seed_demo.py --all` 实跑通过 |
+| D-08 | 切题把"一、选择题（每题 3 分）"当成第一题 | 切题结果多一道假题 | 增加大题标题识别（整行是标题词才算） | `test_question_splitter.py::test_split_skips_section_headers` |
+| D-09 | 切题后的草稿没有答案也能审过 | 无答案的题会进组卷 | 审题通过前必须补齐答案，否则拒审 | `test_question_splitter.py::test_review_requires_answer` |
+| D-10 | 判分时分数/负数写法（如 `-6/2`、`3/4`）容易被题号或分隔符误伤 | 数值题判错 | 数值答案按数值解析，测试集 `obj-016`/`obj-017` 覆盖并复算 | `verify_grading_testset.py` 数值复算 |
+
+## 未解决（已知缺口）
+
+| 编号 | 现象 | 影响 | 计划 | 归属 |
+| --- | --- | --- | --- | --- |
+| O-01 | 没有真实大模型与语音服务接口 | AI 质量与语音效果无法验收 | 已用本地参考服务（OpenAI 兼容 + 语音协议）覆盖真实 HTTP 链路；接真厂商只改 `config.yaml` | A |
+| O-02 | 认证域未实现，当前用户靠 `X-Student-Id` / `X-Role` 请求头 | 权限判断是临时方案 | 认证落地后只改 `backend/app/core/auth.py` 一处 | 待定（契约 §1 未分主） |
+| O-03 | PDF 只做纯文本抽取，没有版面还原 | 扫描件/多栏 PDF 的引用定位不准 | A-01 2.3 `document_parser` | A |
+| O-04 | 判分测试集只有 24 客观 + 6 主观（计划 100 + 10） | 判分一致率验证面偏窄 | 按规则配额分批扩充 | A |
+| O-05 | 组卷页没有前端自动化测试 | 改页面只能靠人看 | 前端测试框架待定（先补关键交互的用例） | A |
+| O-06 | 试卷 PDF 导出未做（服务器无转换器） | 只能导 docx/md | 需要外部转换器或前端打印 | A |
+| O-07 | 限流与配额是**单进程内**的 | 多实例部署时限流失效 | 多实例时换 Redis（限流器接口不变） | A |
+| O-08 | 外教回复没有 SSE 流式，纠错项也没做高亮交互 | 界面体验偏"一次性出结果" | A-02 3.4 待做 | A（前端页面归 B） |
+| O-09 | 监护人知情同意未留痕 | 未成年人保护红线有一处缺口 | 随认证域一起做 | 待定 |
+| O-10 | 敏感字段未加密 | 隐私红线有一处缺口 | 密钥不进库已做到；学生数据加密待评估 | A |
+
+## 复现方式
+
+已修复项都能复跑：`backend\.venv\Scripts\python.exe -m pytest -q`；
+契约/DDL/测试集一致性分别跑 `tools/verify_contract.py`、`tools/verify_ddl.py`、`tools/verify_grading_testset.py`。
