@@ -29,6 +29,7 @@ config.yaml：
 from __future__ import annotations
 
 import argparse
+import hashlib
 import io
 import math
 import wave
@@ -52,6 +53,12 @@ class TTSRequest(BaseModel):
 
 class ASRRequest(BaseModel):
     audio_ref: str = ""
+
+
+class CloneRequest(BaseModel):
+    sample_ref: str = ""
+    name: str = ""
+    voice_id: str = ""
 
 
 def synth_wav(text: str, voice_id: str, speed: float) -> bytes:
@@ -97,6 +104,26 @@ async def asr(req: ASRRequest):
         "confidence": 0.95 if text else 0.0,
         "provider": "local-reference",
         "reference": True,
+    }
+
+
+@app.post("/v1/voices/clone")
+async def clone_voice(req: CloneRequest):
+    """参考实现：**不做真实声音克隆**，只按样本引用生成一个音色 id。
+
+    真实克隆要接入支持 voice cloning 的模型服务；这里只用于验证
+    "上传样本 → 克隆 → 用克隆音色合成" 这条链路是通的。
+    """
+
+    digest = hashlib.sha1((req.sample_ref or req.name).encode("utf-8")).hexdigest()[:10]
+    voice_id = req.voice_id or f"v-clone-{digest}"
+    return {
+        "voice_id": voice_id,
+        "status": "ready",
+        "seconds": round(len(req.sample_ref or "") / 400.0, 2),
+        "provider": "local-reference",
+        "reference": True,
+        "error": "",
     }
 
 

@@ -122,7 +122,16 @@ def _read_text(content: bytes, suffix: str) -> str:
             import io
 
             reader = PdfReader(io.BytesIO(content))
-            return "\n\n".join((page.extract_text() or "") for page in reader.pages)
+            pages: list[str] = []
+            for page in reader.pages:
+                try:
+                    # layout 模式保留版面空白（多栏、缩进），版面还原的近似做法
+                    text = page.extract_text(extraction_mode="layout") or ""
+                except Exception:  # noqa: BLE001
+                    text = page.extract_text() or ""
+                pages.append(text)
+            # 页之间用 \f 分隔：分块时块不会跨页，并带上真实页码
+            return "\f".join(pages)
         except AppError:
             raise
         except Exception as exc:  # noqa: BLE001
@@ -188,7 +197,7 @@ async def create_material(
             MaterialBlock(
                 material_id=material_id,
                 idx=block.index,
-                page=1,
+                page=block.page,
                 text=block.text,
                 char_start=block.char_start,
                 char_end=block.char_end,

@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import uuid
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -42,10 +42,12 @@ UPGRADE_STREAK = 3  # 连续 3 轮没有任何纠错 → 升一档
 
 # ---------- 音色与难度 ----------
 
-def list_voices() -> list[dict[str, Any]]:
+async def list_voices(session=None, *, user_id: str | None = None) -> list[dict[str, Any]]:
+    """音色表：内置抽象音色 + 当前用户的克隆音色（克隆的只属于本人）。"""
+
     cfg = get_config()
     voices: list[VoiceProfile] = cfg.tutor.voices or default_voices()
-    return [
+    items = [
         {
             "voice_id": v.voice_id,
             "name": v.name,
@@ -54,9 +56,18 @@ def list_voices() -> list[dict[str, Any]]:
             "pitch": v.pitch,
             "levels": v.levels,
             "description": v.description,
+            "cloned": False,
+            "status": "ready",
+            "owner": "builtin",
         }
         for v in voices
     ]
+    if session is not None and user_id:
+        from app.modules.tutor import voices as voice_service
+
+        for row in await voice_service.list_voice_profiles(session, user_id=user_id):
+            items.append(voice_service.profile_payload(row))
+    return items
 
 
 def _find_voice(voice_id: str) -> VoiceProfile | None:
@@ -105,6 +116,21 @@ def _asr():
     return NullASR()
 
 
+def _chunk_text(text: str, size: int = 14) -> list[str]:
+    """把回复切成小片（尽量在词/标点处断开），用于流式推送。"""
+
+    pieces: list[str] = []
+    buffer = ""
+    for ch in text:
+        buffer += ch
+        if len(buffer) >= size and (ch in " ,.!?;，。！？；\n" or buffer[-1].isspace()):
+            pieces.append(buffer)
+            buffer = ""
+    if buffer:
+        pieces.append(buffer)
+    return pieces or ([text] if text else [])
+
+
 def _level_of(session: TutorSession) -> dict[str, Any]:
     return LEVELS.get(session.level, LEVELS["basic"])
 
@@ -139,13 +165,31 @@ def decide_level(
 # ---------- 会话 ----------
 
 async def create_session(
-    session: AsyncSession, *, subject: str, level: str, voice_id: str | None
+    session: AsyncSession,
+    *,
+    subject: str,
+    level: str,
+    voice_id: str | None,
+    user=None,
 ) -> TutorSession:
     if level not in LEVELS:
         raise AppError(ErrorCode.PARAM_MISSING, f"未知难度档位：{level}（可选 {', '.join(LEVELS)}）")
-    voice = voice_id or (list_voices()[0]["voice_id"] if list_voices() else "v-neutral")
+    voices = await list_voices()
+    voice = voice_id or (voices[0]["voice_id"] if voices else "v-neutral")
     if _find_voice(voice) is None:
-        raise AppError(ErrorCode.VOICE_UNAVAILABLE, f"音色不可用：{voice}")
+        # 可能是克隆音色：必须属于本人且已就绪（克隆音色不共享）
+        from app.modules.tutor import voices as voice_service
+
+        try:
+            row = await voice_service.get_voice_profile(
+                session, voice, user_id=getattr(user, "user_id", None)
+            )
+        except AppError:
+            raise AppError(ErrorCode.VOICE_UNAVAILABLE, f"音色不可用：{voice}") from None
+        if row.status != "ready":
+            raise AppError(
+                ErrorCode.VOICE_UNAVAILABLE, f"克隆音色尚未就绪（当前状态：{row.status}）"
+            )
 
     row = TutorSession(
         id=uuid.uuid4().hex,
@@ -190,9 +234,22 @@ def session_payload(row: TutorSession) -> dict[str, Any]:
 
 
 async def switch_voice(session: AsyncSession, session_id: str, voice_id: str) -> TutorSession:
+    """切换音色（即时生效）。克隆音色只允许本人使用。"""
+
     row = await get_session_row(session, session_id)
     if _find_voice(voice_id) is None:
-        raise AppError(ErrorCode.VOICE_UNAVAILABLE, f"音色不可用：{voice_id}")
+        from app.modules.tutor import voices as voice_service
+
+        try:
+            profile = await voice_service.get_voice_profile(
+                session, voice_id, user_id=row.student_id
+            )
+        except AppError:
+            raise AppError(ErrorCode.VOICE_UNAVAILABLE, f"音色不可用：{voice_id}") from None
+        if profile.status != "ready":
+            raise AppError(
+                ErrorCode.VOICE_UNAVAILABLE, f"克隆音色尚未就绪（当前状态：{profile.status}）"
+            )
     row.voice_id = voice_id
     await session.commit()
     await session.refresh(row)
@@ -278,6 +335,7 @@ async def handle_turn(
     text: str,
     audio_ref: str = "",
     provider_name: str | None = None,
+    reply_sink: Callable[[str], None] | None = None,
 ) -> dict[str, Any]:
     row = await get_session_row(session, session_id)
     if row.status != "active":
@@ -356,6 +414,11 @@ async def handle_turn(
         model = result.data
         degraded = result.degraded
 
+    # 3.5) 回复分片推送（流式接口用；先答后纠错，纠错随最终响应一起给）
+    if reply_sink is not None:
+        for piece in _chunk_text(model.reply):
+            reply_sink(piece)
+
     # 4) 语音合成
     tts: TTSResult = await _tts().synthesize(model.reply, voice_id=row.voice_id)
 
@@ -423,6 +486,7 @@ async def handle_turn(
         "session_id": row.id,
         "turn_idx": turn_idx,
         "reply": model.reply,
+        "follow_up": model.follow_up,
         "corrections": [c.model_dump() for c in model.corrections],
         "topic": _topic_of(row),
         "topic_index": row.topic_index,

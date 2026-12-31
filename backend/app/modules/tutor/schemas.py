@@ -113,10 +113,13 @@ class SessionOut(BaseModel):
 TURN_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {
-        "reply": {"type": "string", "description": "外教的英文回复，控制在难度允许的句长内"},
+        "reply": {
+            "type": "string",
+            "description": "外教的英文回复：先自然回应，纠错放最后；长度不超过学生输入的两倍",
+        },
         "corrections": {
             "type": "array",
-            "description": "对学生本轮表达的语言纠错；没有错误时为空数组",
+            "description": "对学生本轮表达的语言纠错；没有错误时为空数组；只纠正会影响理解或明显语法错误",
             "items": {
                 "type": "object",
                 "properties": {
@@ -129,10 +132,14 @@ TURN_SCHEMA: dict[str, Any] = {
                 "required": ["original", "corrected", "error_type", "severity", "note"],
             },
         },
+        "follow_up": {
+            "type": "string",
+            "description": "一句自然的追问，把对话接下去（自然交流的关键）",
+        },
         "topic_done": {"type": "boolean", "description": "当前话题是否已聊够，可以进入下一个"},
         "encourage": {"type": "string", "description": "一句简短鼓励（中文）"},
     },
-    "required": ["reply", "corrections", "topic_done", "encourage"],
+    "required": ["reply", "corrections", "follow_up", "topic_done", "encourage"],
 }
 
 
@@ -149,5 +156,6 @@ class TurnModel(BaseModel):
 
     reply: str = ""
     corrections: list[CorrectionModel] = Field(default_factory=list)
+    follow_up: str = ""
     topic_done: bool = False
     encourage: str = ""

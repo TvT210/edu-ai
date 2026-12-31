@@ -56,7 +56,7 @@
 | POST | `/materials/upload` | multipart：file、title、subject、visibility | 资料 ID、文件名、大小、sha256、解析状态 | ✅ 已实现 |
 | GET | `/materials` | subject、limit | 列表 | ✅ 已实现 |
 | GET | `/materials/{id}` | — | 资料详情 | ✅ 已实现 |
-| GET | `/materials/{id}/blocks` | — | 文本块：`idx`/`page`/`text`/`char_start`/`char_end` | ✅ 已实现 |
+| GET | `/materials/{id}/blocks` | — | 文本块：`idx`/`page`（**PDF 的真实页码**）/`text`/`char_start`/`char_end` | ✅ 已实现 |
 | POST | `/materials/{id}/analyze` | `type`、`provider` | 整理结果（含 `citation_check`，见下） | ✅ 已实现 |
 | GET | `/materials/{id}/analyses` | — | 历史整理结果（含模型与 Prompt 版本） | ✅ 已实现 |
 | POST | `/materials/{id}/chat` | `question`、`top_k`、`provider` | SSE：`progress` / `delta` / `done`（含 `sources`/`citations`）/ `error` | ✅ 已实现 |
@@ -180,11 +180,15 @@
 | --- | --- | --- | --- | --- |
 | POST | `/tools/function-graph` | `expr`、`xmin`、`xmax`、`label`、`samples` | `graph_spec`（`points`/`zeros`/`key_points`/`axes`/`tool_version`） | ✅ 已实现 |
 | POST | `/tools/geometry-figure` | 题目 ID 或结构化参数 | `graph_spec` | ⛔ |
-| GET | `/tutor/voices` | — | 音色表：`voice_id`/`name`/`gender`/`speed`/`pitch`/`levels`/`description` | ✅ 已实现 |
+| GET | `/tutor/voices` | — | 音色表：`voice_id`/`name`/`gender`/`speed`/`pitch`/`levels`/`description`；本人克隆音色带 `cloned=true`/`status` | ✅ 已实现 |
+| POST | `/tutor/voices/clone` | multipart：`sample`（声音样本）、`name`、`consent`（**必填为真**）、`consent_note` | 克隆档案：`id`/`voice_id`/`status`(pending\|ready\|failed)/`sample_seconds`/`degraded`/`reason` | ✅ 已实现 |
+| GET | `/tutor/voices/{id}` | — | 克隆音色状态（仅本人可见） | ✅ 已实现 |
+| DELETE | `/tutor/voices/{id}` | — | 删除克隆音色（连同样本文件） | ✅ 已实现 |
 | GET | `/tutor/levels` | — | 难度档位：`level`(`basic`/`zhongkao`/`gaokao`)/`name`/`max_sentence_words`/`strictness`/`topics` | ✅ 已实现 |
 | POST | `/tutor/sessions` | `subject`(默认 english)、`level`、`voice_id` | 会话：`id`/`level`/`level_name`/`voice_id`/`topic`/`topic_index`/`topics`/`turns_count`/`max_turns`/`status` | ✅ 已实现 |
 | GET | `/tutor/sessions/{id}` | — | 同上（会话状态） | ✅ 已实现 |
 | POST | `/tutor/sessions/{id}/turns` | `text` 或 `audio_ref`（二选一） | 见下方「一轮对话响应」 | ✅ 已实现 |
+| POST | `/tutor/sessions/{id}/turns/stream` | 同上 | SSE：`progress` / `delta` / `done` / `error` | ✅ 已实现 |
 | POST | `/tutor/sessions/{id}/voice` | `voice_id` | 切换后的会话状态（**即时生效**） | ✅ 已实现 |
 | POST | `/tutor/sessions/{id}/level` | `level` | 切换后的会话状态（手动切完**锁定**，不再自动升降） | ✅ 已实现 |
 | POST | `/tutor/sessions/{id}/finish` | — | 结束后的会话状态（`status=finished`，结束后不可再发轮次） | ✅ 已实现 |
@@ -201,7 +205,8 @@
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
 | `session_id` / `turn_idx` | string / int | 会话与轮次序号（从 1 起） |
-| `reply` | string | 外教英文回复 |
+| `reply` | string | 外教英文回复（**先自然回应，纠错放最后**） |
+| `follow_up` | string | 一句自然追问，把对话接下去（自然交流的关键，界面要显示） |
 | `corrections` | array | 纠错项：`original`/`corrected`/`error_type`(`grammar`\|`vocabulary`\|`word_order`\|`pronunciation`)/`severity`(`must`\|`suggest`\|`minor`)/`note`（中文说明） |
 | `topic` / `topic_index` | string / int | 当前话题与序号（话题清单驱动，聊够自动推进） |
 | `level` / `voice_id` | string | 当前难度与音色（可能被自动调整） |
@@ -222,6 +227,28 @@
 | 音色不存在 | 50002 |
 | 会话满 20 轮 | 会话置为 `finished`，返回 10001 提示新建会话 |
 | 会话已结束（`finished`）后再发轮次或再结束一次 | 10001，提示新建会话 |
+| 克隆音色不属于本人 / 未就绪 | 50002（音色不可用） |
+
+**声音克隆约定（未成年人保护优先）**
+
+- 克隆前必须确认 `consent=true`：**只允许克隆本人声音或已获授权的素材**，授权声明随档案留痕；
+- 克隆音色**只属于本人**，不随班级共享；别人的会话引用该音色 → 50002；
+- 样本音频落盘在本地，`DELETE /tutor/voices/{id}` **连同样本一起删**；
+- 样本太短（默认 < 3 秒）直接拒（10001）；
+- 没接入克隆服务时**不假装成功**：档案 `status=failed` 并写明原因，界面如实展示；
+- 界面必须把克隆音色标出来（`cloned=true` + 名称），让学生知道这不是"真人外教"。
+
+**流式外教对话（`POST /tutor/sessions/{id}/turns/stream`）**
+
+| 事件 | 载荷 | 说明 |
+| --- | --- | --- |
+| `progress` | `{"stage":"thinking"}` | 外教正在组织回答 |
+| `delta` | `{"text":"..."}` | 回复文本分片（**已通过结构校验**的内容，保证与最终响应一致） |
+| `done` | 一轮对话响应（见上表） | 完成；`corrections` 随 `done` 一起给（先答后纠错，不打断学生） |
+| `error` | `{"code":90001,"message":"..."}` | 失败 |
+
+- 刻意**不做"边生成边说"**：外教回复是结构化输出，先校验再出声，避免说错话；
+- `delta` 拼起来应等于 `done.reply`（可作为前端断言）。
 | 模型不可用 | 退回**规则版追问**（只追问不纠错）并标 `degraded=true`；无 fallback 时 90001 |
 
 ## 6. 学情域
@@ -302,7 +329,9 @@
 | --- | --- | --- |
 | 语音合成 TTS | `POST {base_url}/tts`，`{"text","voice_id","speed"}` | 二进制 `audio/wav`（落盘后返回 `audio_ref`）或 JSON `{"audio_ref":"..."}` |
 | 语音识别 ASR | `POST {base_url}/asr`，`{"audio_ref"}` | JSON `{"text","confidence"}`（0~1） |
+| 声音克隆 | `POST {base_url}/voices/clone`，`{"sample_ref","name","voice_id"}` | JSON `{"voice_id","status":"ready\|pending\|failed","seconds","error"}` |
 
+- 克隆得到的 `voice_id` 直接用于 `POST {base_url}/tts`；
 - 合成失败 → 降级为纯文本并在响应里标 `degraded` + 原因；识别置信不足 → 50002 提示改用文字输入，**不猜内容**；
 - 接入本地参考服务（`tools/local_voice_server.py`）时把 `tutor.tts_reference` / `tutor.asr_reference` 打开，
   响应会明确标注"占位音频 / 回显输入"，不会让人误以为是真实识别与合成。
@@ -338,3 +367,4 @@
 | v0.1.11 | 2026-12-30 | 提示词模板库：新增 `prompt_templates` 表与 `GET /ai/prompts`；资料/外教/组卷三域改用模板渲染，`model_runs.prompt_version` 与模板版本一一对应 | A |
 | v0.1.12 | 2026-12-30 | 配额与成本：新增 `usage_quotas` 表、`GET /ai/usage/{user_id}`、`PUT /ai/quotas/{user_id}`（教师权限）；超额返回 90005；token 为估算值并在接口标明 | A |
 | v0.1.13 | 2026-12-30 | 题目切分工具（`question_splitter`，A 冻结共享件）+ `POST /materials/{id}/split-questions`（入库为待补答案的草稿，审题通过前必须补答案）；学情事件支持 `idempotency_key` 去重上报 | A |
+| v0.1.14 | 2026-12-30 | 声音克隆（`voice_profiles` + 四个接口 + 克隆协议 + 授权留痕与仅本人可用）；外教回复 SSE（`turns/stream`）；自然交流（`follow_up` + 提示词 v2：先答后纠错/追问/少打断）；PDF 按 layout 提取并带真实页码 | A |

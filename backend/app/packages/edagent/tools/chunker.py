@@ -25,6 +25,7 @@ class TextBlock:
     text: str
     char_start: int
     char_end: int
+    page: int = 1  # 页码（PDF 按 \f 分页时才有意义）
 
 
 def _trim(text: str, start: int, end: int) -> tuple[int, int]:
@@ -73,17 +74,9 @@ def _split_long_spans(text: str, start: int, end: int, max_chars: int) -> list[t
     return out
 
 
-def split_blocks(text: str, *, max_chars: int = 800) -> list[TextBlock]:
-    """按段落聚合、按句切分，返回带精确字符区间的文本块。
+def _split_page(text: str, base: int, page: int, max_chars: int) -> list[TextBlock]:
+    """单页内的分块逻辑（区间是**整篇**文本的绝对区间）。"""
 
-    规则：
-    1. 按空行切段；
-    2. 短段与下一段合并（合并后区间不超过 max_chars）；
-    3. 超长段按句号类标点切分；
-    4. 仍超长的按 max_chars 硬切（兜底）。
-    """
-
-    text = text.replace("\r\n", "\n").replace("\r", "\n")
     blocks: list[TextBlock] = []
     buffer: list[tuple[int, int]] = []
 
@@ -92,18 +85,18 @@ def split_blocks(text: str, *, max_chars: int = 800) -> list[TextBlock]:
         if end > start:
             blocks.append(
                 TextBlock(
-                    index=len(blocks),
+                    index=0,
                     text=text[start:end],
-                    char_start=start,
-                    char_end=end,
+                    char_start=base + start,
+                    char_end=base + end,
+                    page=page,
                 )
             )
 
     def flush() -> None:
-        nonlocal buffer
         if buffer:
             add(buffer[0][0], buffer[-1][1])
-        buffer = []
+        buffer.clear()
 
     pos = 0
     for raw in text.split("\n\n"):
@@ -131,6 +124,29 @@ def split_blocks(text: str, *, max_chars: int = 800) -> list[TextBlock]:
             flush()
 
     flush()
+    return blocks
+
+
+def split_blocks(text: str, *, max_chars: int = 800) -> list[TextBlock]:
+    """按段落聚合、按句切分，返回带精确字符区间的文本块。
+
+    规则：
+    1. 先按空行切段；
+    2. 短段与下一段合并（合并后区间不超过 max_chars）；
+    3. 超长段按句号类标点切分；
+    4. 仍超长的按 max_chars 硬切（兜底）；
+    5. **分页符 `\f` 是硬边界**：块不会跨页，并带上真实页码（PDF 提取时按页分隔）。
+    """
+
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    blocks: list[TextBlock] = []
+    base = 0
+    page = 1
+    for chunk in text.split("\f"):
+        blocks.extend(_split_page(chunk, base, page, max_chars))
+        base += len(chunk) + 1  # +1 是被切掉的 \f
+        page += 1
+
     for i, block in enumerate(blocks):
         block.index = i
     return blocks

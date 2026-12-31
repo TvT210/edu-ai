@@ -76,3 +76,28 @@ class TutorLevelStat(Base):
     reason: Mapped[str] = mapped_column(String(64), default="")
     score: Mapped[float] = mapped_column(Float, default=0.0)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class VoiceProfile(Base):
+    """克隆音色档案（学生上传样本 → 语音服务克隆 → 可选音色）。
+
+    未成年人保护：
+    - 只允许克隆**本人声音或已获授权**的素材（`consent` 必须为真并留痕）；
+    - 克隆音色**只属于本人**，不随班级共享；
+    - 样本可随时删除（删除即删样本文件）。
+    """
+
+    __tablename__ = "voice_profiles"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    user_id: Mapped[str] = mapped_column(String(64), index=True)
+    name: Mapped[str] = mapped_column(String(64), default="我的音色")
+    voice_id: Mapped[str] = mapped_column(String(64), default="", index=True)
+    source_ref: Mapped[str] = mapped_column(String(512), default="")  # 样本音频本地路径
+    sample_seconds: Mapped[float] = mapped_column(Float, default=0.0)
+    status: Mapped[str] = mapped_column(String(32), default="pending", index=True)
+    provider: Mapped[str] = mapped_column(String(64), default="")
+    consent: Mapped[int] = mapped_column(Integer, default=0)  # 是否已获授权
+    consent_note: Mapped[str] = mapped_column(String(255), default="")
+    error: Mapped[str] = mapped_column(String(255), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)

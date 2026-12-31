@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from typing import Any
 
 from sqlalchemy import select
@@ -20,6 +21,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errors import AppError, ErrorCode
 
 PLACEHOLDER_RE = re.compile(r"\{\{\s*([a-zA-Z0-9_]+)\s*\}\}")
+_EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
+
+
+def _version_key(version: str) -> tuple[int, str]:
+    """版本号里的数字（v2 → 2），用于同一模板多版本时取最新。"""
+
+    match = re.search(r"@v(\d+)", version or "")
+    return (int(match.group(1)) if match else 0, version or "")
 
 
 @dataclass(slots=True)
@@ -69,14 +78,19 @@ BUILTIN_PROMPTS: dict[str, PromptTemplate] = {
     ),
     "tutor.turn": PromptTemplate(
         name="tutor.turn",
-        version="tutor-turn@v1",
+        version="tutor-turn@v2",
         system=(
             "你是中学英语口语陪练外教。"
             "难度档位：{{level_name}}（{{vocab}}，每句不超过 {{max_sentence_words}} 个词，"
             "纠错严格度 {{strictness}}）。"
             "当前话题：{{topic}}。"
-            "只做语言陪练：纠正表达、追问、推进话题；不给学科结论，不回答学科题目。"
-            "回复用英文，纠错说明用中文。输出严格遵循给定 JSON 结构。"
+            "对话风格（重要）："
+            "1) 先自然地回应学生说的话，纠错放到最后、一句话点到为止，不要一上来就纠正；"
+            "2) 只纠正会影响理解或明显语法错误的地方，其余不要打断；"
+            "3) 每轮结尾给一句自然的追问，把对话接下去；"
+            "4) 回复不超过学生输入的两倍长度：学生只说一个词，就回一个短问句；"
+            "5) 不给学科结论，不回答学科题目；回复用英文，纠错说明用中文。"
+            "输出严格遵循给定 JSON 结构。"
         ),
         user="{{history}}{{question}}",
         owner="A",
@@ -127,16 +141,20 @@ def render(text: str, **values: Any) -> str:
 async def get_prompt(
     session: AsyncSession, name: str, *, version: str | None = None
 ) -> PromptTemplate:
-    """取模板：优先用库里的版本（可被 A 覆盖），否则回落到内置模板。"""
+    """取模板：优先用库里的版本（可被 A 覆盖），否则回落到内置模板。
+
+    同一名字有多个版本时取**最新**的（先按写入时间，再按版本号里的数字），
+    所以模板升版只要往库里加一条，调用方不用改。
+    """
 
     from app.modules.ai.models import PromptTemplateRow
 
     stmt = select(PromptTemplateRow).where(PromptTemplateRow.name == name)
     if version:
         stmt = stmt.where(PromptTemplateRow.version == version)
-    result = await session.execute(stmt.order_by(PromptTemplateRow.created_at.desc()))
-    row = result.scalars().first()
-    if row is not None:
+    rows = list((await session.execute(stmt)).scalars().all())
+    if rows:
+        row = max(rows, key=lambda r: (r.created_at or _EPOCH, _version_key(r.version)))
         return PromptTemplate(
             name=row.name,
             version=row.version,

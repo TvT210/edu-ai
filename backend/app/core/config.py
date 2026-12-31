@@ -73,6 +73,11 @@ class TutorConfig(BaseModel):
     voice_token: str = ""
     tts_reference: bool = False
     asr_reference: bool = False
+    # 声音克隆（音色克隆）：填 http 即走 HTTP 克隆服务，留空表示未接入
+    clone_provider: str | None = None
+    clone_base_url: str = ""
+    clone_reference: bool = False
+    min_sample_seconds: float = 3.0
     voices: list[VoiceConfig] = Field(default_factory=list)
     blocked_patterns: list[str] = Field(default_factory=list)
 

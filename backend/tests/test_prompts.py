@@ -70,6 +70,8 @@ async def test_run_record_points_to_template_version(client):
 
 
 async def test_tutor_turn_records_its_template_version(client):
+    from app.modules.ai.prompts import BUILTIN_PROMPTS
+
     created = await client.post("/api/v1/tutor/sessions", json={"level": "basic"})
     session_id = created.json()["data"]["id"]
     await client.post(
@@ -78,4 +80,5 @@ async def test_tutor_turn_records_its_template_version(client):
     )
 
     runs = await client.get("/api/v1/ai/runs", params={"task": "tutor.turn"})
-    assert runs.json()["data"][0]["prompt_version"] == "tutor-turn@v1"
+    # 模板升版后，留痕里的版本号应跟着走（断言当前内置版本，不写死）
+    assert runs.json()["data"][0]["prompt_version"] == BUILTIN_PROMPTS["tutor.turn"].version

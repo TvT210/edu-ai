@@ -61,6 +61,26 @@ CREATE TABLE IF NOT EXISTS tutor_level_events (
 
 CREATE INDEX IF NOT EXISTS ix_tutor_level_events_session ON tutor_level_events (session_id, created_at DESC);
 
+-- 克隆音色档案：学生上传样本 → 语音服务克隆 → 可选音色
+-- 未成年人保护：consent 必须为真（本人声音或已获授权）；克隆音色只属于本人，不随班级共享
+CREATE TABLE IF NOT EXISTS voice_profiles (
+    id              VARCHAR(32) PRIMARY KEY,
+    user_id         VARCHAR(64)  NOT NULL,
+    name            VARCHAR(64)  NOT NULL DEFAULT '我的音色',
+    voice_id        VARCHAR(64)  NOT NULL DEFAULT '',
+    source_ref      VARCHAR(512) NOT NULL DEFAULT '',      -- 样本音频本地路径
+    sample_seconds DOUBLE PRECISION NOT NULL DEFAULT 0,
+    status          VARCHAR(32)  NOT NULL DEFAULT 'pending', -- pending | ready | failed
+    provider        VARCHAR(64)  NOT NULL DEFAULT '',
+    consent         INTEGER      NOT NULL DEFAULT 0,      -- 是否已获授权（必填）
+    consent_note    VARCHAR(255) NOT NULL DEFAULT '',
+    error           VARCHAR(255) NOT NULL DEFAULT '',
+    created_at      TIMESTAMPTZ  NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS ix_voice_profiles_user ON voice_profiles (user_id, status);
+CREATE INDEX IF NOT EXISTS ix_voice_profiles_voice ON voice_profiles (voice_id);
+
 -- 与 ORM 的对应说明：
 -- 1) 仅 tutor_turns.session_id 建外键；纠错与升降记录按设计不加外键，保留历史便于复盘。
 -- 2) ORM 侧 tutor_turns 只给 session_id 建了单列索引，这里额外补 (session_id, idx DESC) 复合索引，
