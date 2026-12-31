@@ -26,14 +26,18 @@ class OptionIn(BaseModel):
 
 
 class QuestionCreate(BaseModel):
-    """手工录入一道题（入库即待审）。"""
+    """手工录入一道题（入库即待审）。
+
+    `answer` 允许为空：切题导入的草稿本来就没有答案（真正的"必须有答案"
+    由 `validate_item` 与审题环节把关）。
+    """
 
     subject: str = Field(default="数学", max_length=64)
     knowledge_point: str = Field(default="", max_length=128)
     question_type: str = Field(default="single_choice")
     stem: str = Field(min_length=1, max_length=2000)
     options: list[OptionIn] = Field(default_factory=list)
-    answer: str = Field(min_length=1, max_length=500)
+    answer: str = Field(default="", max_length=500)
     analysis: str = Field(default="", max_length=4000)
     full_score: float = Field(default=3.0, gt=0)
     difficulty: str = Field(default="基础")

@@ -48,6 +48,7 @@ PDF_SUFFIXES = {".pdf"}
 SUPPORTED_SUFFIXES = TEXT_SUFFIXES | PDF_SUFFIXES
 
 MAX_ANALYSIS_CHARS = 6000
+DEFAULT_SCORE = 3.0  # 切题时原文没有分值时的兜底分值
 
 EVIDENCE_FIELDS = ("knowledge_points", "difficult_points")
 
@@ -458,6 +459,70 @@ async def restore_material(session: AsyncSession, material_id: str, *, user) -> 
         "id": material.id,
         "deleted": False,
         "visibility": material.visibility,
+    }
+
+
+# ---------- 切题 ----------
+
+async def split_material_questions(
+    session: AsyncSession,
+    material_id: str,
+    *,
+    import_to_bank: bool = False,
+    created_by: str = "dev",
+) -> dict[str, Any]:
+    """从资料里切出题目；`import_to_bank=True` 时入库为**待补答案的草稿**。
+
+    切出来的题原文里没有答案，所以：
+    - 入库允许缺答案（`allow_missing_answer`），状态仍是 `draft`；
+    - 审题通过前必须补齐答案，否则审题会被拒（见 `exam.service.review_question`）。
+    """
+
+    from app.modules.exam.schemas import QuestionCreate
+    from app.modules.exam.service import create_question
+    from edagent.tools.question_splitter import TOOL_VERSION as SPLITTER_VERSION
+    from edagent.tools.question_splitter import split_questions
+
+    material = await get_material(session, material_id)
+    blocks = await get_blocks(session, material_id)
+    if not blocks:
+        raise AppError(ErrorCode.PARSE_FAILED, "该资料没有可切分的文本")
+
+    text = "\n\n".join(b.text for b in blocks)
+    questions = split_questions(text)
+
+    imported: list[str] = []
+    if import_to_bank:
+        for item in questions:
+            question = await create_question(
+                session,
+                QuestionCreate(
+                    subject=material.subject,
+                    knowledge_point="",
+                    question_type=item.question_type,
+                    stem=item.stem,
+                    options=[
+                        {"key": o.key, "text": o.text} for o in item.options
+                    ],
+                    answer="",
+                    analysis="",
+                    full_score=item.score or DEFAULT_SCORE,
+                    difficulty="基础",
+                    created_by=created_by,
+                ),
+                source="import",
+                tool_version=SPLITTER_VERSION,
+                allow_missing_answer=True,
+            )
+            imported.append(question.id)
+
+    return {
+        "material_id": material_id,
+        "count": len(questions),
+        "questions": [q.as_dict() for q in questions],
+        "imported": imported,
+        "default_score": DEFAULT_SCORE,
+        "note": "原文里没有答案，入库为待审草稿；补齐答案并审题通过后才能进卷",
     }
 
 

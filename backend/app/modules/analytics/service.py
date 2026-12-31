@@ -59,11 +59,34 @@ def _weight(event: LearningEvent, now: datetime) -> float:
 
 # ---------- 事件采集 ----------
 
-async def ingest_events(session: AsyncSession, events: list[EventIn]) -> int:
-    """批量写入学习事件（幂等由调用方保证，这里只追加）。"""
+async def ingest_events(session: AsyncSession, events: list[EventIn]) -> dict[str, int]:
+    """批量写入学习事件（只追加）。
+
+    带 `idempotency_key` 的事件**去重**：同一个键重复上报会被跳过，
+    避免重复上报虚高样本量（样本量直接决定掌握度可不可信）。
+    """
 
     now = datetime.now(timezone.utc)
+    keys = [e.idempotency_key for e in events if e.idempotency_key]
+    seen: set[str] = set()
+    if keys:
+        result = await session.execute(
+            select(LearningEvent.idempotency_key).where(
+                LearningEvent.idempotency_key.in_(keys)
+            )
+        )
+        seen = {row for row in result.scalars().all() if row}
+
+    accepted = 0
+    skipped = 0
+    local: set[str] = set()
     for item in events:
+        key = item.idempotency_key
+        if key:
+            if key in seen or key in local:
+                skipped += 1
+                continue
+            local.add(key)
         session.add(
             LearningEvent(
                 student_id=item.student_id,
@@ -77,12 +100,14 @@ async def ingest_events(session: AsyncSession, events: list[EventIn]) -> int:
                 dimension=item.dimension,
                 duration_sec=item.duration_sec,
                 score=item.score,
+                idempotency_key=key,
                 occurred_at=item.occurred_at or now,
                 created_at=now,
             )
         )
+        accepted += 1
     await session.commit()
-    return len(events)
+    return {"accepted": accepted, "skipped": skipped}
 
 
 async def list_events(

@@ -11,6 +11,7 @@ CREATE TABLE IF NOT EXISTS learning_events (
     question_id     VARCHAR(64) NOT NULL DEFAULT '',
     event_type      VARCHAR(32) NOT NULL DEFAULT 'answer',   -- answer | review | homework
     correct         INTEGER     NOT NULL DEFAULT 0,          -- 1 对 / 0 错
+    idempotency_key VARCHAR(64),                            -- 上报幂等键，重复上报会被跳过
     difficulty      VARCHAR(16) NOT NULL DEFAULT '基础',
     dimension       VARCHAR(64) NOT NULL DEFAULT '',          -- 错因维度
     duration_sec    INTEGER     NOT NULL DEFAULT 0,
@@ -22,6 +23,8 @@ CREATE TABLE IF NOT EXISTS learning_events (
 CREATE INDEX IF NOT EXISTS ix_learning_events_student ON learning_events (student_id, subject, occurred_at DESC);
 CREATE INDEX IF NOT EXISTS ix_learning_events_class ON learning_events (class_id, subject, occurred_at DESC);
 CREATE INDEX IF NOT EXISTS ix_learning_events_point ON learning_events (knowledge_point);
+-- 幂等键唯一（NULL 不受限），重复上报同一条只入库一次
+ALTER TABLE learning_events ADD CONSTRAINT ux_learning_events_idem UNIQUE (idempotency_key);
 
 -- 干预建议：教师确认后下发（写入即 confirmed，留痕）
 CREATE TABLE IF NOT EXISTS interventions (

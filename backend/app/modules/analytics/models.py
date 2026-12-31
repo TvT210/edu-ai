@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from sqlalchemy import DateTime, Float, Integer, String, Text
+from sqlalchemy import DateTime, Float, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base
@@ -25,6 +25,9 @@ class LearningEvent(Base):
     """一条学习事件（作答 / 复习 / 作业提交）。"""
 
     __tablename__ = "learning_events"
+    __table_args__ = (
+        UniqueConstraint("idempotency_key", name="ux_learning_events_idem"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     student_id: Mapped[str] = mapped_column(String(64), index=True)
@@ -33,6 +36,9 @@ class LearningEvent(Base):
     knowledge_point: Mapped[str] = mapped_column(String(128), default="", index=True)
     question_id: Mapped[str] = mapped_column(String(64), default="")
     event_type: Mapped[str] = mapped_column(String(32), default="answer")  # answer | review | homework
+    idempotency_key: Mapped[str | None] = mapped_column(
+        String(64), nullable=True
+    )  # 上报幂等键：重复上报同一条不重复计入样本量（唯一约束 ux_learning_events_idem）
     correct: Mapped[int] = mapped_column(Integer, default=0)  # 1 对 / 0 错
     difficulty: Mapped[str] = mapped_column(String(16), default="基础")
     dimension: Mapped[str] = mapped_column(String(64), default="")  # 错因维度

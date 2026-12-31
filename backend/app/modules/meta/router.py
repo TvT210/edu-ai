@@ -9,6 +9,7 @@ from app.core.errors import ok
 from edagent.llm.registry import get_provider, list_providers
 from edagent.tools import CHUNKER_VERSION, RETRIEVER_VERSION
 from edagent.tools.function_graph import TOOL_VERSION as FUNCTION_GRAPH_VERSION
+from edagent.tools.question_splitter import TOOL_VERSION as QUESTION_SPLITTER_VERSION
 
 router = APIRouter(prefix="/meta", tags=["平台"])
 

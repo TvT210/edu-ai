@@ -40,6 +40,14 @@ class ShareRequest(BaseModel):
     target_id: str = Field(default="", max_length=64)
 
 
+class SplitRequest(BaseModel):
+    """从资料切题。"""
+
+    import_to_bank: bool = Field(
+        default=False, description="是否把切出的题直接入库为待审草稿（答案待补）"
+    )
+
+
 # ---------- 响应 ----------
 
 class BlockOut(BaseModel):

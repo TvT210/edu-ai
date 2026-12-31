@@ -17,6 +17,9 @@ class EventIn(BaseModel):
     knowledge_point: str = Field(default="", max_length=128)
     question_id: str = Field(default="", max_length=64)
     event_type: str = Field(default="answer")
+    idempotency_key: str | None = Field(
+        default=None, max_length=64, description="上报幂等键：重复上报同一条会被跳过"
+    )
     correct: bool = False
     difficulty: str = Field(default="基础", max_length=16)
     dimension: str = Field(default="", max_length=64)

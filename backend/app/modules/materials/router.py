@@ -22,6 +22,7 @@ from app.modules.materials.schemas import (
     SearchHitOut,
     SearchRequest,
     ShareRequest,
+    SplitRequest,
 )
 
 router = APIRouter(prefix="/materials", tags=["资料"])
@@ -168,6 +169,24 @@ async def analyses(material_id: str, session: AsyncSession = Depends(get_session
 
     rows = await service.list_analyses(session, material_id)
     return ok([service.analysis_payload(a) for a in rows])
+
+
+@router.post("/{material_id}/split-questions")
+async def split_questions(
+    material_id: str,
+    req: SplitRequest,
+    session: AsyncSession = Depends(get_session),
+    user: CurrentUser = Depends(current_user),
+):
+    """从资料里切出题目（可选直接入库为待审草稿）。"""
+
+    result = await service.split_material_questions(
+        session,
+        material_id,
+        import_to_bank=req.import_to_bank,
+        created_by=user.user_id,
+    )
+    return ok(result)
 
 
 @router.post("/{material_id}/share")

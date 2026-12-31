@@ -153,3 +153,26 @@ async def test_intervention_create_and_list(client):
 
     listed = await client.get("/api/v1/classes/cls-88/interventions")
     assert listed.json()["data"][0]["knowledge_point"] == "概率初步"
+
+
+async def test_duplicate_events_are_skipped(client):
+    """带幂等键的重复上报只入库一次——样本量不能被重复上报虚高。"""
+
+    payload = _events("stu-idem", "一元二次方程", correct=[True] * 5)
+    for event in payload["events"]:
+        event["idempotency_key"] = f"k-{event['question_id']}"
+
+    first = await client.post("/api/v1/learning-events", json=payload)
+    assert first.json()["data"]["accepted"] == 5
+    assert first.json()["data"]["skipped"] == 0
+
+    second = await client.post("/api/v1/learning-events", json=payload)
+    assert second.json()["data"]["accepted"] == 0
+    assert second.json()["data"]["skipped"] == 5
+
+    mastery = await client.get(
+        "/api/v1/students/me/mastery",
+        params={"student_id": "stu-idem", "subject": "数学"},
+    )
+    item = mastery.json()["data"]["items"][0]
+    assert item["sample_size"] == 5, "重复上报不应让样本量翻倍"

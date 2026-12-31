@@ -62,6 +62,7 @@
 | POST | `/materials/{id}/chat` | `question`、`top_k`、`provider` | SSE：`progress` / `delta` / `done`（含 `sources`/`citations`）/ `error` | ✅ 已实现 |
 | GET | `/materials/search` | q、subject、top_k | 片段 + 出处定位 | ✅ 已实现 |
 | POST | `/materials/search` | JSON：`q`/`subject`/`top_k` | 同上（与 GET 等价） | ✅ 已实现 |
+| POST | `/materials/{id}/split-questions` | `import_to_bank`（是否直接入库为待审草稿） | 切出的题目列表（题号/题干/选项/分值/题型）与入库的题目 id | ✅ 已实现 |
 | POST | `/materials/{id}/share` | `scope`(private\|class\|subject)、`target_id`（班级 id 或学科名） | 共享结果（可见范围、共享人、记录 id） | ✅ 已实现 |
 | GET | `/materials/{id}/shares` | — | 共享历史（谁、何时、共享给谁） | ✅ 已实现 |
 | DELETE | `/materials/{id}` | — | 软删除结果（原件与解析保留，可恢复） | ✅ 已实现 |
@@ -76,6 +77,14 @@
 - 权限：只有**上传者本人或教师**能分享/删除他人资料，越权返回 `code=10003`（HTTP 403）。
 - 当前用户（**临时方案**，认证域落地后只改 `backend/app/core/auth.py` 一处）：
   请求头 `X-Student-Id`（用户标识，缺省 `dev`）、`X-Role`（`student` / `teacher`，缺省 `student`）。
+
+**切题（`POST /materials/{id}/split-questions`）**
+
+- 切分规则是确定性的（`edagent/tools/question_splitter.py`）：题号（`1.` `1、` `（1）` `第1题`）、
+  选项（`A.` `A、`）、分值（`（5分）`）、题型（有选项 → 单选/多选，含空 → 填空，否则解答）；
+  大题标题（如"一、选择题（每题 3 分）"）不当成题目；
+- 切出来的题**原文里没有答案**：`import_to_bank=true` 时入库为 `draft` 草稿（允许缺答案），
+  但**审题通过前必须补齐答案**（`POST /questions/{id}/review` 会拒），补齐并审过后才能进卷。
 
 **引用逐字校验（资料不臆造红线）**
 
@@ -219,7 +228,7 @@
 
 | 方法 | 路径 | 请求要点 | 响应要点 | 状态 |
 | --- | --- | --- | --- | --- |
-| POST | `/learning-events` | 事件列表（批量）：学生、班级、知识点、题型、对错、难度、错因维度、发生时间 | 接收条数 | ✅ 已实现 |
+| POST | `/learning-events` | 事件列表（批量）：学生、班级、知识点、题型、对错、难度、错因维度、发生时间、`idempotency_key`（可选） | `accepted`（写入条数）与 `skipped`（幂等键重复被跳过的条数） | ✅ 已实现 |
 | GET | `/students/me/mastery` | 学科、学生 | 知识点掌握度、样本量、趋势 | ✅ 已实现 |
 | GET | `/students/me/profile` | 学科、学生 | 优势/薄弱/建议 | ✅ 已实现 |
 | GET | `/classes/{id}/mastery` | 学科、Top-N | 班级掌握度、薄弱知识点 Top-N | ✅ 已实现 |
@@ -235,6 +244,8 @@
 - **样本量不足**（某知识点有效作答 < 5 条）时**不给掌握度**（`mastery` 为 null）；
   全部知识点都不足时返回 `code=60001`；
 - 趋势 = 最近 3 次作答正确率 − 更早正确率，差 > 15 分记上升、< −15 分记下降；
+- **幂等上报**：事件可带 `idempotency_key`，同一个键重复上报会被跳过（响应 `skipped` 计数），
+  样本量不会被重复上报虚高——否则掌握度就不可信了；
 - 隐私：**不做排名**——输出只面向学生本人与任课教师，不提供班级之间的公开排名。
 
 ## 7. 平台配置
@@ -324,3 +335,4 @@
 | v0.1.10 | 2026-12-30 | 资料域补共享与软删除：`POST /materials/{id}/share`、`GET /materials/{id}/shares`、`DELETE /materials/{id}`（软删）、`POST /materials/{id}/restore`；写明当前用户临时方案（`X-Student-Id` / `X-Role`）与"无公开范围"的未成年人保护约定 | A |
 | v0.1.11 | 2026-12-30 | 提示词模板库：新增 `prompt_templates` 表与 `GET /ai/prompts`；资料/外教/组卷三域改用模板渲染，`model_runs.prompt_version` 与模板版本一一对应 | A |
 | v0.1.12 | 2026-12-30 | 配额与成本：新增 `usage_quotas` 表、`GET /ai/usage/{user_id}`、`PUT /ai/quotas/{user_id}`（教师权限）；超额返回 90005；token 为估算值并在接口标明 | A |
+| v0.1.13 | 2026-12-30 | 题目切分工具（`question_splitter`，A 冻结共享件）+ `POST /materials/{id}/split-questions`（入库为待补答案的草稿，审题通过前必须补答案）；学情事件支持 `idempotency_key` 去重上报 | A |

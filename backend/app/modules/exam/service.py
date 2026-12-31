@@ -61,8 +61,12 @@ def parse_answer_keys(answer: str) -> list[str]:
     return [p.strip().upper() for p in parts if p.strip()]
 
 
-def validate_item(item: dict[str, Any]) -> list[str]:
-    """题目自检（确定性）：返回问题列表，空列表表示通过。"""
+def validate_item(item: dict[str, Any], *, require_answer: bool = True) -> list[str]:
+    """题目自检（确定性）：返回问题列表，空列表表示通过。
+
+    require_answer=False 用于"从试卷切出来的草稿"——这类题原文里没有答案，
+    可以先入库，但审题通过前必须补齐答案。
+    """
 
     problems: list[str] = []
     stem = (item.get("stem") or "").strip()
@@ -91,14 +95,15 @@ def validate_item(item: dict[str, Any]) -> list[str]:
         keys = {str(o.get("key", "")).strip().upper() for o in options}
         picked = parse_answer_keys(answer)
         if not picked:
-            problems.append("缺少答案")
+            if require_answer:
+                problems.append("缺少答案")
         else:
             missing = [k for k in picked if k not in keys]
             if missing:
                 problems.append(f"答案 {', '.join(missing)} 不在选项中")
             if qtype == "single_choice" and len(picked) != 1:
                 problems.append("单选题答案必须唯一")
-    elif not answer:
+    elif not answer and require_answer:
         problems.append("缺少答案")
 
     return problems
@@ -142,9 +147,17 @@ def _round_robin(items: list[Question], count: int) -> list[Question]:
 # ---------- 题目 ----------
 
 async def create_question(
-    session: AsyncSession, payload: QuestionCreate, *, source: str = "manual", tool_version: str = ""
+    session: AsyncSession,
+    payload: QuestionCreate,
+    *,
+    source: str = "manual",
+    tool_version: str = "",
+    allow_missing_answer: bool = False,
 ) -> Question:
-    """入库一道题；入库即待审（draft）。"""
+    """入库一道题；入库即待审（draft）。
+
+    allow_missing_answer=True：允许"只有题干、答案待补"的草稿（切题导入用）。
+    """
 
     data = {
         "question_type": payload.question_type,
@@ -154,7 +167,7 @@ async def create_question(
         "full_score": payload.full_score,
         "difficulty": payload.difficulty,
     }
-    problems = validate_item(data)
+    problems = validate_item(data, require_answer=not allow_missing_answer)
     if problems:
         raise AppError(
             ErrorCode.PARAM_MISSING, f"题目自检未通过：{'；'.join(problems)}", data={"problems": problems}
@@ -416,6 +429,11 @@ async def review_question(
     if req.options is not None:
         question.options = json.dumps([o.model_dump() for o in req.options], ensure_ascii=False)
 
+    if req.conclusion == "pass" and not question.answer.strip():
+        raise AppError(
+            ErrorCode.PARAM_MISSING,
+            "审题通过前必须补齐答案（只有题干、答案待补的草稿不能进卷）",
+        )
     question.status = "reviewed" if req.conclusion == "pass" else "rejected"
     question.reviewed_by = req.reviewer
     question.reviewed_at = datetime.now(timezone.utc)

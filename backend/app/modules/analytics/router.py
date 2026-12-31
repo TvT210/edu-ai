@@ -22,10 +22,14 @@ router = APIRouter(prefix="", tags=["学情"])
 
 @router.post("/learning-events")
 async def learning_events(req: EventsRequest, session: AsyncSession = Depends(get_session)):
-    """批量采集学习事件（作答 / 复习 / 作业提交）。"""
+    """批量采集学习事件（作答 / 复习 / 作业提交）。
 
-    count = await service.ingest_events(session, req.events)
-    return ok({"accepted": count})
+    带 `idempotency_key` 的事件去重：重复上报同一条会被跳过（`skipped` 计数），
+    避免虚高样本量导致掌握度失真。
+    """
+
+    result = await service.ingest_events(session, req.events)
+    return ok(result)
 
 
 @router.get("/students/me/mastery")
