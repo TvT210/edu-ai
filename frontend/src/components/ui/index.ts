@@ -10,3 +10,7 @@ export { IconTile, StatCard } from "./IconTile";
 export { Progress, ProgressRing } from "./Progress";
 export { Skeleton, CardSkeleton, EmptyState } from "./Skeleton";
 export { BottomNav, TaskItem } from "./BottomNav";
+export { DataTable, type Column } from "./Table";
+export { Field, TextInput, TextArea, Select, Slider } from "./Field";
+export { FilePicker } from "./Upload";
+export { ErrorState } from "./ErrorState";

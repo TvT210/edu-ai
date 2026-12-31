@@ -7,8 +7,26 @@
  * - 后端就绪后只需把开关关掉，**组件代码零改动**。
  */
 
-import { blocks, classMastery, errorBook, health, materials, searchHits, tools } from "./seed";
+import { blocks, classMastery, health, materials, searchHits, tools } from "./seed";
 import { mockCompose, mockQuestions } from "./papers";
+import { findZeros, parabolaVertex, sampleCurve, substituteParams } from "./graph";
+import {
+  mockAssignment,
+  mockClassErrors,
+  mockClassMastery,
+  mockDetails,
+  mockErrorBook,
+  mockInterventions,
+  mockLevels,
+  mockMastery,
+  mockProfile,
+  mockResult,
+  mockTask,
+  mockTutorSession,
+  mockTutorTurn,
+  mockVoices,
+  masteryFor,
+} from "./grading";
 import type { Blueprint } from "@/lib/types";
 
 type MockResult = { found: boolean; data?: unknown };
@@ -16,15 +34,63 @@ type MockResult = { found: boolean; data?: unknown };
 const NOT_FOUND: MockResult = { found: false };
 
 export function mockGet(path: string): MockResult {
-  if (path.startsWith("/api/v1/meta/health")) return { found: true, data: health };
-  if (path.startsWith("/api/v1/meta/tools")) return { found: true, data: tools };
-  if (path.startsWith("/api/v1/materials/search")) return { found: true, data: searchHits };
-  if (path.startsWith("/api/v1/materials")) return { found: true, data: materials };
-  if (path.startsWith("/api/v1/error-book")) return { found: true, data: errorBook };
-  if (path.startsWith("/api/v1/classes")) return { found: true, data: classMastery };
-  if (path.startsWith("/api/v1/questions")) {
+  const [base, query = ""] = path.split("?");
+  const params = new URLSearchParams(query);
+
+  if (base.startsWith("/api/v1/meta/health")) return { found: true, data: health };
+  if (base.startsWith("/api/v1/meta/tools")) return { found: true, data: tools };
+  if (base.startsWith("/api/v1/materials/search")) return { found: true, data: searchHits };
+  if (base.startsWith("/api/v1/materials")) return { found: true, data: materials };
+
+  // 批改域
+  if (base.startsWith("/api/v1/error-book")) {
+    const point = params.get("knowledge_point");
+    const status = params.get("status");
+    let rows = mockErrorBook;
+    if (point) rows = rows.filter((row) => row.knowledge_point === point);
+    if (status) rows = rows.filter((row) => row.status === status);
+    return { found: true, data: rows };
+  }
+  if (base.startsWith("/api/v1/grading-tasks")) {
+    if (base.endsWith("/result")) return { found: true, data: mockResult };
+    if (base.endsWith("/details")) return { found: true, data: mockDetails };
+    return { found: true, data: mockTask };
+  }
+  if (base.startsWith("/api/v1/assignments")) return { found: true, data: mockAssignment };
+
+  // 学情域
+  if (base.startsWith("/api/v1/students/me/mastery")) {
+    const subject = params.get("subject") ?? "数学";
+    return { found: true, data: masteryFor(subject) };
+  }
+  if (base.startsWith("/api/v1/students/me/profile")) {
+    const subject = params.get("subject") ?? "数学";
+    const mastery = masteryFor(subject);
+    return {
+      found: true,
+      data: {
+        student_id: mastery.student_id,
+        subject,
+        strengths: mastery.items.slice(1),
+        weaknesses: mastery.items.slice(0, 1),
+        suggestions: mockProfile.suggestions,
+      },
+    };
+  }
+  if (base.startsWith("/api/v1/classes")) {
+    if (base.endsWith("/errors")) return { found: true, data: mockClassErrors };
+    if (base.endsWith("/interventions")) return { found: true, data: mockInterventions };
+    return { found: true, data: mockClassMastery };
+  }
+
+  // 虚拟外教
+  if (base.startsWith("/api/v1/tutor/voices")) return { found: true, data: mockVoices };
+  if (base.startsWith("/api/v1/tutor/levels")) return { found: true, data: mockLevels };
+  if (base.startsWith("/api/v1/tutor/sessions")) return { found: true, data: mockTutorSession };
+
+  if (base.startsWith("/api/v1/questions")) {
     // 组卷页：题库列表（默认只看已审题）
-    const status = new URLSearchParams(path.split("?")[1] ?? "").get("status");
+    const status = params.get("status");
     const list = status ? mockQuestions.filter((q) => q.status === status) : mockQuestions;
     return { found: true, data: list };
   }
@@ -32,7 +98,9 @@ export function mockGet(path: string): MockResult {
 }
 
 export function mockPost(path: string, body?: unknown): MockResult {
-  if (path.includes("/papers/compose")) {
+  const [base] = path.split("?");
+
+  if (base.includes("/papers/compose")) {
     const payload = (body ?? {}) as { title?: string; subject?: string; blueprint?: Blueprint };
     return {
       found: true,
@@ -43,7 +111,7 @@ export function mockPost(path: string, body?: unknown): MockResult {
       ),
     };
   }
-  if (path.includes("/export")) {
+  if (base.includes("/export")) {
     const payload = (body ?? {}) as { format?: string; include_answers?: boolean };
     const paperId = path.split("/")[3] ?? "paper-mock-01";
     const fmt = payload.format ?? "docx";
@@ -58,7 +126,7 @@ export function mockPost(path: string, body?: unknown): MockResult {
       },
     };
   }
-  if (path.includes("/analyze")) {
+  if (base.includes("/analyze")) {
     return {
       found: true,
       data: {
@@ -87,7 +155,7 @@ export function mockPost(path: string, body?: unknown): MockResult {
       },
     };
   }
-  if (path.includes("/materials/upload")) {
+  if (base.includes("/materials/upload")) {
     return {
       found: true,
       data: {
@@ -103,18 +171,125 @@ export function mockPost(path: string, body?: unknown): MockResult {
       },
     };
   }
-  if (path.includes("/tools/function-graph")) {
+
+  // 批改域
+  if (base.includes("/submissions")) {
+    return {
+      found: true,
+      data: {
+        submission_id: "sub-mock-001",
+        grading_task_id: mockTask.id,
+        status: "done",
+        progress: 100,
+      },
+    };
+  }
+  if (base.includes("/assignments")) {
+    return { found: true, data: mockAssignment };
+  }
+  if (base.includes("/review")) {
+    return { found: true, data: { ...mockResult, total_score: 12, review: { final_score: 12, comment: "过程规范", reviewer: "teacher-01", reviewed_at: new Date().toISOString() } } };
+  }
+  if (base.includes("/redo")) {
+    return {
+      found: true,
+      data: {
+        error: { ...mockErrorBook[0], status: "已订正", redo_count: 1 },
+        redo: { id: 1, answer: "答案", correct: true, created_at: new Date().toISOString() },
+      },
+    };
+  }
+
+  // 学情域
+  if (base.includes("/interventions")) {
+    return {
+      found: true,
+      data: {
+        ...mockInterventions[0],
+        id: "int-mock-new",
+        status: "confirmed",
+        confirmed_at: new Date().toISOString(),
+        created_at: new Date().toISOString(),
+      },
+    };
+  }
+
+  // 虚拟外教
+  if (base.includes("/tutor/sessions") && base.endsWith("/turns")) {
+    return { found: true, data: mockTutorTurn };
+  }
+  if (base.includes("/tutor/sessions")) {
+    return { found: true, data: mockTutorSession };
+  }
+
+  if (base.includes("/tools/geometry-figure")) {
+    const payload = (body ?? {}) as { kind?: string; points?: { x: number; y: number; label?: string }[] };
+    const kind = payload.kind ?? "triangle";
+    const pts = payload.points ?? [
+      { x: 0, y: 0, label: "A" },
+      { x: 4, y: 0, label: "B" },
+      { x: 0, y: 3, label: "C" },
+    ];
+    return {
+      found: true,
+      data: {
+        type: "geometry",
+        kind,
+        points: pts.map((p) => [p.x, p.y] as [number, number]),
+        edges: [
+          { from: 0, to: 1 },
+          { from: 1, to: 2 },
+          { from: 2, to: 0 },
+        ],
+        labels: pts.map((p) => ({ text: p.label ?? "", x: p.x, y: p.y, kind: "point" })),
+        axes: { x: { min: -1, max: 5 }, y: { min: -1, max: 4 } },
+        tool_version: "geometry_figure@1.0.0",
+      },
+    };
+  }
+  if (base.includes("/tools/function-graph")) {
+    const payload = (body ?? {}) as {
+      expr?: string;
+      xmin?: number;
+      xmax?: number;
+      params?: { name: string; value: number }[];
+    };
+    const expr = payload.expr ?? "x**2 - 3*x + 2";
+    const xmin = payload.xmin ?? -10;
+    const xmax = payload.xmax ?? 10;
+    const params = payload.params ?? [];
+    // mock 也要画出真实曲线（自己写的迷你求值器，不联网、不执行用户代码）
+    const evaluated = substituteParams(expr, params);
+    const points = sampleCurve(evaluated, xmin, xmax, 201);
+    const zeros = findZeros(points);
+    const vertex = parabolaVertex(evaluated.replace(/\s/g, ""));
+    const keyPoints = vertex
+      ? [
+          {
+            type: "vertex",
+            x: vertex.x,
+            y: vertex.y,
+            label: `顶点(${vertex.x}, ${vertex.y})`,
+          },
+        ]
+      : [];
+    const ys = points.map((p) => p[1]);
     return {
       found: true,
       data: {
         type: "function",
-        expr: "x**2 - 3*x + 2",
-        domain: [-10, 10],
-        points: [],
-        key_points: [],
-        zeros: [],
-        axes: { x: { min: -10, max: 10 }, y: { min: -1, max: 12 } },
+        expr,
+        evaluated_expr: evaluated,
+        domain: [xmin, xmax],
+        points,
+        key_points: keyPoints,
+        zeros,
+        axes: {
+          x: { min: xmin, max: xmax },
+          y: { min: ys.length ? Math.min(...ys) : -1, max: ys.length ? Math.max(...ys) : 12 },
+        },
         labels: [],
+        params,
         tool_version: "function_graph@1.0.0",
       },
     };
@@ -122,4 +297,4 @@ export function mockPost(path: string, body?: unknown): MockResult {
   return NOT_FOUND;
 }
 
-export { blocks };
+export { blocks, classMastery };

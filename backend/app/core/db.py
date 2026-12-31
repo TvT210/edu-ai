@@ -49,7 +49,7 @@ async def get_session() -> AsyncIterator[AsyncSession]:
 async def init_models() -> None:
     """开发期建表（生产走 Alembic 迁移）。"""
 
-    from app.modules import ai, analytics, exam, materials, tutor  # noqa: F401  确保模型已注册
+    from app.modules import ai, analytics, exam, grading, materials, tutor  # noqa: F401  确保模型已注册
 
     async with get_engine().begin() as conn:
         await conn.run_sync(Base.metadata.create_all)

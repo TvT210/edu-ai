@@ -109,6 +109,26 @@ BUILTIN_PROMPTS: dict[str, PromptTemplate] = {
         owner="A",
         tool_version="question-generate@v1+dedup@1.0.0",
     ),
+    "grading.subjective": PromptTemplate(
+        name="grading.subjective",
+        version="grading-subjective@v1",
+        system=(
+            "你是中学{{subject}}主观题评分助手。按评分要点逐条判断学生作答是否命中。"
+            "规则："
+            "1) `points` 必须与给出的评分要点一一对应，顺序一致，不增不减；"
+            "2) 命中就把学生作答里**逐字**的片段写进 `evidence`，禁止改写、概括或编造；"
+            "3) 未命中的要点 `hit=false`、`evidence` 为空字符串、`score` 为 0；"
+            "4) `score` 必须等于命中要点的得分之和；"
+            "5) 你给的是**参考分**，正式成绩以教师复核为准，`pending_review` 恒为 true。"
+            "输出严格遵循给定 JSON 结构。"
+        ),
+        user=(
+            "题目：{{stem}}\n\n评分要点：\n{{points}}\n\n学生作答：\n{{answer}}\n\n"
+            "逐条判断并给出参考分。"
+        ),
+        owner="A",
+        tool_version="grading-rules@1.0.0",
+    ),
 }
 
 

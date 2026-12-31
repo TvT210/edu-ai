@@ -1,4 +1,4 @@
-# 接口契约（API Contract）v0.1
+﻿# 接口契约（API Contract）v0.1
 
 > 契约先行：**任何一方改接口，必须先改本文件并经另一方确认**，实现随后跟进。
 > 基础路径：`/api/v1`｜认证：`Authorization: Bearer <token>`｜内容类型：`application/json`（文件上传用 `multipart/form-data`）
@@ -110,17 +110,34 @@
 ## 3. 作业与批改域
 
 > 归属：**B**（后端实现 + 前端页面）；A 提供 AI 底座、评分规则模板与依据数据结构（见 `docs/plan/A-03-批改域支持.md`）。
+> 2026-12-31 起 B 线暂由 A 代做，接口与字段仍按本节执行。
 
 | 方法 | 路径 | 请求要点 | 响应要点 | 状态 |
 | --- | --- | --- | --- | --- |
-| POST | `/assignments` | 班级、题目列表、满分 | 作业 ID | ⛔ |
-| POST | `/assignments/{id}/submissions` | multipart：作答文件/答案 JSON、幂等键 | 提交 ID、批改任务 ID | ⛔ |
-| GET | `/grading-tasks/{id}` | — | 状态、进度、是否降级 | ⛔ |
-| GET | `/grading-tasks/{id}/result` | — | 总分、客观题明细、主观题参考分与区间、解析 | ⛔ |
-| GET | `/grading-tasks/{id}/details` | — | 逐步评分依据（评分要点 + 命中证据） | ⛔ |
-| POST | `/grading-results/{id}/review` | 教师复核：修正分、评语 | 复核后结果（留痕） | ⛔ |
-| GET | `/error-book` | 知识点、状态过滤 | 错题列表 | ⛔ |
-| POST | `/error-book/{id}/redo` | — | 重做记录 | ⛔ |
+| POST | `/assignments` | 班级、题目列表、满分 | 作业 ID | ✅ 已实现 |
+| GET | `/assignments/{id}` | — | 作业与题目（**不含标准答案**，学生端不外泄答案） | ✅ 已实现 |
+| POST | `/assignments/{id}/submissions` | JSON：`answers`（题号 → 作答）、可选 `idempotency_key` | 提交 ID、批改任务 ID | ✅ 已实现 |
+| GET | `/grading-tasks/{id}` | — | 状态、进度、是否降级 | ✅ 已实现 |
+| GET | `/grading-tasks/{id}/result` | — | 总分、客观题明细、主观题参考分与区间、解析 | ✅ 已实现 |
+| GET | `/grading-tasks/{id}/details` | — | 逐步评分依据（评分要点 + 命中证据） | ✅ 已实现 |
+| POST | `/grading-results/{id}/review` | 教师复核：修正分、评语 | 复核后结果（留痕） | ✅ 已实现 |
+| GET | `/error-book` | 知识点、状态过滤 | 错题列表 | ✅ 已实现 |
+| POST | `/error-book/{id}/redo` | — | 重做记录 | ✅ 已实现 |
+
+**批改域行为约定**
+
+- **幂等提交**：`POST /assignments/{id}/submissions` 带 `idempotency_key` 时，重复提交返回 `code=30001`
+  （并带上已存在的 `submission_id`），不会重复批改、也不会把样本量刷高。
+- **判分分层**：客观题走确定性工具（`app/modules/grading/grader.py`，规则编号见
+  `docs/structured/grading-rules.json`）；主观题走 AI 参考分，**模型不可用时降级为规则分并标
+  `degraded=true`**，不给"看起来像 AI 判的"假结果。
+- **证据必须逐字**：模型给的命中证据要能在学生作答里逐字找到，否则该要点按**未命中**处理
+  （宁可少给分，也不留下查无出处的依据）。
+- **复核不覆盖**：教师复核以**新增**一条 `source=teacher` 记录留痕，原 `rule`/`ai` 记录保留；
+  `GET /grading-tasks/{id}/details` 返回 `details`（汇总口径，同一题同一要点只取一条，
+  优先级 teacher > ai > rule）与 `history`（全部记录）。
+- **学情联动**：批改完成后按题写入学习事件（幂等键 `grading:{结果ID}:{题号}`），
+  学情域据此计算掌握度。
 
 **评分依据结构（`grading_details`，A 冻结，B 照此实现）**
 
@@ -178,8 +195,8 @@
 
 | 方法 | 路径 | 请求要点 | 响应要点 | 状态 |
 | --- | --- | --- | --- | --- |
-| POST | `/tools/function-graph` | `expr`、`xmin`、`xmax`、`label`、`samples` | `graph_spec`（`points`/`zeros`/`key_points`/`axes`/`tool_version`） | ✅ 已实现 |
-| POST | `/tools/geometry-figure` | 题目 ID 或结构化参数 | `graph_spec` | ⛔ |
+| POST | `/tools/function-graph` | `expr`、`xmin`、`xmax`、`label`、`samples`、可选 `params`（可调参数：名字/值/区间/步长） | `graph_spec`（`points`/`zeros`/`key_points`/`axes`/`tool_version`）+ `params` + `evaluated_expr` | ✅ 已实现 |
+| POST | `/tools/geometry-figure` | `kind`（triangle/rectangle/circle/angle/line）+ 结构化参数 | `graph_spec`（`points`/`edges`/`labels`/`axes`） | ✅ 已实现 |
 | GET | `/tutor/voices` | — | 音色表：`voice_id`/`name`/`gender`/`speed`/`pitch`/`levels`/`description`；本人克隆音色带 `cloned=true`/`status` | ✅ 已实现 |
 | POST | `/tutor/voices/clone` | multipart：`sample`（声音样本）、`name`、`consent`（**必填为真**）、`consent_note`、`prompt_text`（样本转写文本，可选） | 克隆档案：`id`/`voice_id`/`status`(pending\|ready\|failed)/`sample_seconds`/`degraded`/`reason` | ✅ 已实现 |
 | GET | `/tutor/voices/{id}` | — | 克隆音色状态（仅本人可见） | ✅ 已实现 |
@@ -193,6 +210,14 @@
 | POST | `/tutor/sessions/{id}/level` | `level` | 切换后的会话状态（手动切完**锁定**，不再自动升降） | ✅ 已实现 |
 | POST | `/tutor/sessions/{id}/finish` | — | 结束后的会话状态（`status=finished`，结束后不可再发轮次） | ✅ 已实现 |
 | GET | `/tutor/audio/{filename}` | — | 取回语音合成的音频文件（只允许音频目录内的文件） | ✅ 已实现 |
+
+**教学工具域行为约定**
+
+- **可动函数图**：表达式里可带参数（`a*x**2 + b*x + c`），`params` 给出名字/当前值/区间/步长；
+  服务端把参数代入后再采样，响应同时给回**符号表达式** `expr`、代入式 `evaluated_expr`
+  与参数表 `params`，前端滑块拖动时只改参数值再取一次图。
+- **几何示意图**：前端只渲染不计算，服务端把图形算成 `points` / `edges` / `labels` / `axes`；
+  不支持的图形返回 `code=10001`。
 
 **难度自适应（确定性规则，不交给模型拍板）**
 
@@ -372,3 +397,4 @@
 | v0.1.13 | 2026-12-30 | 题目切分工具（`question_splitter`，A 冻结共享件）+ `POST /materials/{id}/split-questions`（入库为待补答案的草稿，审题通过前必须补答案）；学情事件支持 `idempotency_key` 去重上报 | A |
 | v0.1.14 | 2026-12-30 | 声音克隆（`voice_profiles` + 四个接口 + 克隆协议 + 授权留痕与仅本人可用）；外教回复 SSE（`turns/stream`）；自然交流（`follow_up` + 提示词 v2：先答后纠错/追问/少打断）；PDF 按 layout 提取并带真实页码 | A |
 | v0.1.15 | 2026-12-31 | 克隆协议补 `prompt_text`（样本转写文本，提升克隆相似度）；新增 CosyVoice 适配器 `tools/voice_adapter_cosyvoice.py` 与 GPU 部署文档 `deploy/voice-service.md` | A |
+| v0.1.16 | 2026-12-31 | 批改域落地（原属 B 线，B 暂由 A 代做）：作业布置/详情/提交（幂等键）、批改任务、结果、逐步依据（details+history）、教师复核留痕、错题本与重做；主观题参考分一律待复核，证据必须逐字来自作答 | A |

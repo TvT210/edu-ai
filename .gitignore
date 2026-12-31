@@ -19,6 +19,7 @@ node_modules/
 .next/
 out/
 .pnpm-store/
+*.tsbuildinfo
 
 # 配置与密钥
 config.yaml

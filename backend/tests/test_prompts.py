@@ -34,6 +34,7 @@ def test_builtin_templates_have_all_placeholders():
         "materials.chat",
         "tutor.turn",
         "questions.generate",
+        "grading.subjective",
     }
 
 
@@ -42,7 +43,13 @@ async def test_prompt_library_is_listed(client):
     body = resp.json()
     assert body["code"] == 0
     names = {row["name"] for row in body["data"]}
-    assert {"materials.summary", "materials.chat", "tutor.turn", "questions.generate"} <= names
+    assert {
+        "materials.summary",
+        "materials.chat",
+        "tutor.turn",
+        "questions.generate",
+        "grading.subjective",
+    } <= names
     summary = next(r for r in body["data"] if r["name"] == "materials.summary")
     assert summary["version"] == "materials-summary@v1"
     assert summary["owner"] == "A"
