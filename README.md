@@ -93,11 +93,13 @@ tools/      校验、演示与本地参考服务脚本
 
 ```powershell
 cd backend
-.\.venv\Scripts\python.exe -m pytest -q          # 88 项单测
+.\.venv\Scripts\python.exe -m pytest -q          # 176 项单测
 cd ..
 python tools\verify_contract.py                   # 契约 ↔ 实现逐条对照
 python tools\verify_ddl.py                        # DDL ↔ ORM 对照
 python tools\verify_grading_testset.py            # 判分测试集自洽
+cd frontend
+pnpm exec vitest run                              # 63 项前端用例
 ```
 
 ## 演示数据与自审材料
@@ -105,11 +107,22 @@ python tools\verify_grading_testset.py            # 判分测试集自洽
 ```powershell
 # 一键灌演示数据：题库（已审）+ 3 份资料 + AI 整理 + 组卷 + 导出 docx
 backend\.venv\Scripts\python.exe tools\seed_demo.py --base http://127.0.0.1:8000 --all
+
+# 批改域演示数据：布置作业 → 学生提交 → 判分 → 教师复核 → 错题本
+backend\.venv\Scripts\python.exe tools\seed_grading_demo.py --base http://127.0.0.1:8000
+
+# 批改域真实链路冒烟（打真实 HTTP，逐步打印实测结果）
+backend\.venv\Scripts\python.exe tools\smoke_grading.py
 ```
 
 - A 端自审记录（含十二条红线逐条核对）：[`docs/review/a-self-review.md`](docs/review/a-self-review.md)
+- B 线代做验证记录（2026-12-31，批改域 + 前端页面 + 教学工具）：[`docs/review/2026-12-31-B线代做验证记录.md`](docs/review/2026-12-31-B线代做验证记录.md)
 - 缺陷登记（已修 D-xx / 未解决 O-xx）：[`docs/defects.md`](docs/defects.md)
 - B 接入指南（十分钟上手）：[`docs/onboarding-B.md`](docs/onboarding-B.md)
+
+> **当前身份是临时方案**：认证域（契约 §1）尚未落地，登录是本地会话，
+> 后端按 `X-Student-Id` / `X-Role` 请求头识别身份（见 `backend/app/core/auth.py`）。
+> 监护人知情同意留痕因此仍缺（红线 10），已登记为未解决项 O-02 / O-09。
 
 ## 分工与并行开发
 
