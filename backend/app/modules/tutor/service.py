@@ -328,9 +328,13 @@ async def handle_turn(
         history_text = "".join(
             f"{'外教' if h['role'] == 'assistant' else '学生'}：{h['content']}\n" for h in history
         )
-        orchestrator = make_orchestrator(session)
+        orchestrator = make_orchestrator(session, user_id=row.student_id)
         async with ai_call(
-            session, task="tutor.turn", target_type="tutor_turn", target_id=row.id
+            session,
+            task="tutor.turn",
+            target_type="tutor_turn",
+            target_id=row.id,
+            user_id=row.student_id,
         ):
             result = await orchestrator.run_structured(
                 task="tutor.turn",

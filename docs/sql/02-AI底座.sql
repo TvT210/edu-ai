@@ -49,3 +49,18 @@ CREATE TABLE IF NOT EXISTS prompt_templates (
 );
 
 CREATE INDEX IF NOT EXISTS ix_prompt_templates_name ON prompt_templates (name, created_at DESC);
+
+-- 用户当日用量与限额（period = YYYY-MM-DD，UTC 自然日）
+-- 调用次数是精确计数；token 是估算值（见 edagent/usage.py），接口里会标明 estimated
+CREATE TABLE IF NOT EXISTS usage_quotas (
+    id          VARCHAR(64) PRIMARY KEY,          -- user_id:period
+    user_id     VARCHAR(64)  NOT NULL,
+    period      VARCHAR(16)  NOT NULL,
+    limit_calls INTEGER      NOT NULL DEFAULT 0, -- 0 = 不限
+    limit_tokens INTEGER     NOT NULL DEFAULT 0, -- 0 = 不限
+    used_calls  INTEGER      NOT NULL DEFAULT 0,
+    used_tokens INTEGER      NOT NULL DEFAULT 0,
+    updated_at  TIMESTAMPTZ  NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS ix_usage_quotas_user ON usage_quotas (user_id, period DESC);

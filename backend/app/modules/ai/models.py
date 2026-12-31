@@ -50,6 +50,21 @@ class ModerationLog(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
 
+class UsageQuota(Base):
+    """用户当日用量与限额（period = YYYY-MM-DD，自然日按 UTC 计）。"""
+
+    __tablename__ = "usage_quotas"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)  # user_id:period
+    user_id: Mapped[str] = mapped_column(String(64), index=True)
+    period: Mapped[str] = mapped_column(String(16), index=True)
+    limit_calls: Mapped[int] = mapped_column(Integer, default=0)  # 0 = 不限
+    limit_tokens: Mapped[int] = mapped_column(Integer, default=0)  # 0 = 不限
+    used_calls: Mapped[int] = mapped_column(Integer, default=0)
+    used_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
 class PromptTemplateRow(Base):
     """提示词模板（集中管理，按版本留痕）。"""
 

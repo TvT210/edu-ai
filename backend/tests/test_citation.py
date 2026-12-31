@@ -85,7 +85,9 @@ async def test_analyze_keeps_verbatim_evidence_with_location(client, monkeypatch
         suggestions=["多练配方"],
     )
     monkeypatch.setattr(
-        materials_service, "make_orchestrator", lambda session: _StubOrchestrator(parsed)
+        materials_service,
+        "make_orchestrator",
+        lambda session, **kwargs: _StubOrchestrator(parsed),
     )
 
     up = await client.post(

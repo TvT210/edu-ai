@@ -15,7 +15,7 @@ import time
 import uuid
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, TypeVar
 
 from pydantic import BaseModel, ValidationError
@@ -24,6 +24,7 @@ from edagent.errors import ContentBlockedError
 from edagent.limits import Limiter
 from edagent.llm.base import Message, ProviderError
 from edagent.llm.registry import get_provider
+from edagent.usage import estimate_usage
 
 T = TypeVar("T", bound=BaseModel)
 
@@ -44,6 +45,7 @@ class RunResult:
     degraded: bool = False
     provider: str = ""
     model: str = ""
+    usage: dict[str, int] = field(default_factory=dict)
 
 
 def _clip(text: str) -> str:
@@ -60,23 +62,35 @@ class Orchestrator:
         output_guard: Callable[[str], list[str]] | None = None,
         limiter: Limiter | None = None,
         call_timeout: float | None = None,
+        usage_sink: Callable[[dict[str, Any]], Any] | None = None,
     ) -> None:
         """recorder：接收一条 run 记录的可调用对象（同步或异步），由业务层决定如何落库。
 
         output_guard：返回命中模式列表的纯函数；非空表示模型输出必须过闸。
         limiter：并发与频率控制；call_timeout：单次模型调用超时（秒，0/None 表示不限）。
+        usage_sink：接收用量估算（字符数与估算 token），用于配额与成本统计。
         """
 
         self._recorder = recorder
         self._output_guard = output_guard
         self._limiter = limiter
         self._call_timeout = call_timeout or None
+        self._usage_sink = usage_sink
 
     # ---------- 留痕 ----------
     async def _record(self, record: dict[str, Any]) -> None:
         if self._recorder is None:
             return
         result = self._recorder(record)
+        if hasattr(result, "__await__"):
+            await result
+
+    async def _report_usage(self, usage: dict[str, Any]) -> None:
+        """把用量估算交给业务层（写配额表）。"""
+
+        if self._usage_sink is None or not usage:
+            return
+        result = self._usage_sink(usage)
         if hasattr(result, "__await__"):
             await result
 
@@ -158,7 +172,8 @@ class Orchestrator:
         attempts = 0
         last_error = ""
         convo: list[Message] = list(messages)
-        input_snapshot = _clip("\n".join(m["content"] for m in messages))
+        input_text = "\n".join(m["content"] for m in messages)
+        input_snapshot = _clip(input_text)
 
         try:
             while attempts < max_attempts:
@@ -177,6 +192,8 @@ class Orchestrator:
 
                 hits = self._screen(raw)
                 if hits:
+                    usage = estimate_usage(input_text, raw)
+                    await self._report_usage({**usage, "task": task})
                     await self._record(
                         {
                             "id": run_id,
@@ -195,6 +212,8 @@ class Orchestrator:
                     )
                     raise ContentBlockedError(hits, raw)
 
+                usage = estimate_usage(input_text, raw)
+                await self._report_usage({**usage, "task": task})
                 await self._record(
                     {
                         "id": run_id,
@@ -217,6 +236,7 @@ class Orchestrator:
                     attempts=attempts,
                     provider=provider.name,
                     model=getattr(provider, "model", ""),
+                    usage=usage,
                 )
             raise ProviderError(f"模型输出连续 {attempts} 次未通过结构化校验：{_clip(last_error)}")
         except ProviderError as exc:
@@ -224,6 +244,8 @@ class Orchestrator:
 
         if fallback is not None:
             data = fallback()
+            usage = estimate_usage(input_text, "")
+            await self._report_usage({**usage, "task": task})
             await self._record(
                 {
                     "id": run_id,
@@ -247,8 +269,11 @@ class Orchestrator:
                 degraded=True,
                 provider=provider.name,
                 model=getattr(provider, "model", ""),
+                usage=usage,
             )
 
+        usage = estimate_usage(input_text, "")
+        await self._report_usage({**usage, "task": task})
         await self._record(
             {
                 "id": run_id,
@@ -326,6 +351,10 @@ class Orchestrator:
             error = str(exc)
             raise
         finally:
+            input_text = "\n".join(m["content"] for m in messages)
+            await self._report_usage(
+                {**estimate_usage(input_text, "".join(chunks)), "task": task}
+            )
             await self._record(
                 {
                     "id": run_id,

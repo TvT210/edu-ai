@@ -244,8 +244,10 @@ async def generate_questions(
     """AI 出题：结构化输出 → 逐题确定性自检 → 入库为待审。"""
 
     template = await get_prompt(session, "questions.generate")
-    orchestrator = make_orchestrator(session)
-    async with ai_call(session, task="questions.generate", target_type="question"):
+    orchestrator = make_orchestrator(session, user_id=req.created_by)
+    async with ai_call(
+        session, task="questions.generate", target_type="question", user_id=req.created_by
+    ):
         result = await orchestrator.run_structured(
             task="questions.generate",
             messages=[

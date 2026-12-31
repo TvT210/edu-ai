@@ -10,9 +10,19 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.auth import CurrentUser, current_user
 from app.core.db import get_session, get_session_factory
-from app.core.errors import AppError, ok
+from app.core.errors import AppError, ErrorCode, ok
 from app.modules.ai import moderation, prompts as prompts_mod, service
+from app.modules.ai import usage as usage_mod
+from pydantic import BaseModel, Field
+
+
+class QuotaRequest(BaseModel):
+    """单个用户的当日限额（0 = 该维度不限）。"""
+
+    limit_calls: int | None = Field(default=None, ge=0)
+    limit_tokens: int | None = Field(default=None, ge=0)
 
 router = APIRouter(prefix="/ai", tags=["AI 底座"])
 
@@ -33,7 +43,7 @@ def sse(event: str, data: dict) -> str:
 
 
 @router.post("/chat/stream")
-async def chat_stream(req: ChatRequest):
+async def chat_stream(req: ChatRequest, user: CurrentUser = Depends(current_user)):
     """流式对话：SSE 事件 progress / delta / done / error。"""
 
     messages = [m.model_dump() for m in req.messages]
@@ -53,9 +63,11 @@ async def chat_stream(req: ChatRequest):
                 yield sse("error", {"code": exc.code, "message": exc.message})
                 return
 
-            orchestrator = service.make_orchestrator(session)
+            orchestrator = service.make_orchestrator(session, user_id=user.user_id)
             try:
-                async with service.ai_call(session, task="chat", target_type="chat"):
+                async with service.ai_call(
+                    session, task="chat", target_type="chat", user_id=user.user_id
+                ):
                     async for piece in orchestrator.stream_text(
                         task="chat",
                         messages=messages,
@@ -105,3 +117,30 @@ async def prompts(session: AsyncSession = Depends(get_session)):
     """提示词模板库（名称、版本、归属、工具版本、正文）。"""
 
     return ok(await prompts_mod.list_prompts(session))
+
+
+@router.get("/usage/{user_id}")
+async def usage_snapshot(user_id: str, session: AsyncSession = Depends(get_session)):
+    """当日用量：调用次数（精确）与估算 token。"""
+
+    return ok(await usage_mod.usage_snapshot(session, user_id))
+
+
+@router.put("/quotas/{user_id}")
+async def set_quota(
+    user_id: str,
+    req: QuotaRequest,
+    session: AsyncSession = Depends(get_session),
+    user: CurrentUser = Depends(current_user),
+):
+    """给单个用户设置当日限额（教师权限）。"""
+
+    if not user.can_manage:
+        raise AppError(ErrorCode.FORBIDDEN, "只有教师可以设置配额", http_status=403)
+    row = await usage_mod.set_limits(
+        session,
+        user_id,
+        limit_calls=req.limit_calls,
+        limit_tokens=req.limit_tokens,
+    )
+    return ok(await usage_mod.usage_snapshot(session, row.user_id))

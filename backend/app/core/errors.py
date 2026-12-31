@@ -44,6 +44,7 @@ class ErrorCode:
     DEGRADED = 90002
     CONTENT_BLOCKED = 90003
     RATE_LIMITED = 90004
+    QUOTA_EXCEEDED = 90005
 
 
 class AppError(Exception):

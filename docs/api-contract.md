@@ -249,6 +249,8 @@
 | GET | `/ai/runs` | 模型调用留痕（模型、Prompt、工具版本、耗时、尝试次数、输入输出快照） | ✅ 已实现 |
 | GET | `/ai/moderation` | 内容安全命中记录（`direction`=input\|output、命中模式、片段） | ✅ 已实现 |
 | GET | `/ai/prompts` | 提示词模板库（名称、版本、归属、工具版本、正文） | ✅ 已实现 |
+| GET | `/ai/usage/{user_id}` | — | 当日用量：调用次数（精确）与估算 token | ✅ 已实现 |
+| PUT | `/ai/quotas/{user_id}` | `limit_calls`、`limit_tokens`（0 = 该维度不限） | 设置后的用量与限额（**教师权限**） | ✅ 已实现 |
 
 **底座行为约定（各域通用）**
 
@@ -256,6 +258,15 @@
 - 内容安全：输入与模型输出双向过滤，命中写 `moderation_logs` 并返回 `code=90003`，**不降级**；
 - 单次模型调用超时（`limits.call_timeout`）按模型不可用处理：有 fallback 走降级并标注，否则 90001；
 - 留痕 `model_runs.status`：`success` | `degraded` | `failed` | `blocked`（输出被安全策略拦截）。
+
+**配额与成本**
+
+- 调用次数是**精确**计数（每次模型调用记 1 次，含失败与降级）；**token 是估算值**
+  （中文 1 字 ≈ 1 token、英文数字 4 字符 ≈ 1 token），接口返回 `tokens_estimated=true`；
+- 限额默认取 `config.yaml` 的 `quota.daily_calls_per_user` / `daily_tokens_per_user`（0 = 不限），
+  教师可用 `PUT /ai/quotas/{user_id}` 给单个用户单独设置；
+- 自然日按 UTC 计；超额时返回 `code=90005`（HTTP 429），`data.kind` 为 `calls` 或 `tokens`，
+  **不静默截断**——宁可明确告诉学生"今天用完了"，也不要偷偷少答一题。
 
 **提示词模板库**
 
@@ -312,3 +323,4 @@
 | v0.1.9 | 2026-12-30 | 写明模型接口协议（OpenAI 兼容）与语音服务协议（TTS/ASR）；补本地参考服务（`tools/local_model_server.py`、`tools/local_voice_server.py`）与真实 HTTP 端到端测试 | A |
 | v0.1.10 | 2026-12-30 | 资料域补共享与软删除：`POST /materials/{id}/share`、`GET /materials/{id}/shares`、`DELETE /materials/{id}`（软删）、`POST /materials/{id}/restore`；写明当前用户临时方案（`X-Student-Id` / `X-Role`）与"无公开范围"的未成年人保护约定 | A |
 | v0.1.11 | 2026-12-30 | 提示词模板库：新增 `prompt_templates` 表与 `GET /ai/prompts`；资料/外教/组卷三域改用模板渲染，`model_runs.prompt_version` 与模板版本一一对应 | A |
+| v0.1.12 | 2026-12-30 | 配额与成本：新增 `usage_quotas` 表、`GET /ai/usage/{user_id}`、`PUT /ai/quotas/{user_id}`（教师权限）；超额返回 90005；token 为估算值并在接口标明 | A |

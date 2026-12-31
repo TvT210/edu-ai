@@ -94,6 +94,13 @@ class LimitsConfig(BaseModel):
     call_timeout: float = 0.0
 
 
+class QuotaConfig(BaseModel):
+    """配额与成本：按用户统计当日模型调用次数与估算 token（0 表示不限）。"""
+
+    daily_calls_per_user: int = 0
+    daily_tokens_per_user: int = 0
+
+
 class AppConfig(BaseModel):
     app_name: str = "中学 AI 学习平台"
     api_prefix: str = "/api/v1"
@@ -104,6 +111,7 @@ class AppConfig(BaseModel):
     tutor: TutorConfig = Field(default_factory=TutorConfig)
     safety: SafetyConfig = Field(default_factory=SafetyConfig)
     limits: LimitsConfig = Field(default_factory=LimitsConfig)
+    quota: QuotaConfig = Field(default_factory=QuotaConfig)
 
     def provider(self, name: str | None = None) -> ProviderConfig | None:
         target = name or self.default_provider

@@ -251,12 +251,13 @@ async def analyze_material(
     excerpt = "\n\n".join(b.text for b in blocks)[:MAX_ANALYSIS_CHARS]
 
     template = await get_prompt(session, "materials.summary")
-    orchestrator = make_orchestrator(session)
+    orchestrator = make_orchestrator(session, user_id=material.created_by)
     async with ai_call(
         session,
         task="materials.analyze",
         target_type="material_analysis",
         target_id=material_id,
+        user_id=material.created_by,
     ):
         result = await orchestrator.run_structured(
             task="materials.analyze",

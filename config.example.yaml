@@ -77,3 +77,9 @@ limits:
   max_concurrency_per_task: 0 # 同一任务并发上限，超出等待 acquire_timeout 后返回 90004
   acquire_timeout: 5.0        # 等并发名额的秒数
   call_timeout: 0.0           # 单次模型调用超时（秒），超时按模型不可用处理（降级或 90001）
+
+# 配额与成本：按用户统计当日模型调用次数与估算 token（0 表示不限）
+# 次数是精确的；token 是估算值（中文 1 字≈1 token），接口里会标明 estimated
+quota:
+  daily_calls_per_user: 0
+  daily_tokens_per_user: 0

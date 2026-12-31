@@ -49,6 +49,7 @@ class GenerateRequest(BaseModel):
     difficulty: str = Field(default="基础")
     count: int = Field(default=3, ge=1, le=10)
     provider: str | None = None
+    created_by: str = Field(default="dev", max_length=64)
 
 
 class ReviewRequest(BaseModel):

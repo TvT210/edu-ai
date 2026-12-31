@@ -30,8 +30,11 @@
 
 > 状态说明：`[x]` 已完成；`[ ]` 未完成，「进展」写明已落地到什么程度。
 
-- [ ] 6.1 配额与成本：按用户/任务的调用次数与 token 限额（`usage_quotas`）
-  - 进展：已按**任务**限流（`limits.rate_per_minute`），但没有按用户/班级的配额，也没有 token 计量与成本统计
+- [X] 6.1 配额与成本：按用户/任务的调用次数与 token 限额（`usage_quotas`）
+  - 已落地：编排层上报用量（`usage_sink`）→ 写 `usage_quotas`；调用前检查当日限额，超额返回 90005；
+    教师可 `PUT /ai/quotas/{user_id}` 单设限额；`GET /ai/usage/{user_id}` 查用量
+  - 口径：调用次数**精确**，token 是**估算**（中文 1 字≈1 token），接口标 `tokens_estimated=true`；
+    尚未按班级维度分摊，也未接真实厂商的计费数据
 - [x] 6.2 内容安全闸门：上传资料与模型输出双向过滤，命中写 `moderation_logs`
   - `edagent/tools/content_guard.py`：模式来自 `config.yaml` 的 `safety.blocked_patterns`，**不内置词库**；非法正则退化为字面量包含
   - 输入侧 `screen_input`（资料上传、学生输入、通用对话）；输出侧由编排层 `output_guard` 检查，命中一律 90003，**不降级**

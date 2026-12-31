@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import get_config
 from app.core.errors import AppError, ErrorCode
 from app.core.limits import get_limiter, limit_error
-from app.modules.ai import moderation
+from app.modules.ai import moderation, usage
 from app.modules.ai.models import ModelRun, ModerationLog
 from edagent.errors import ContentBlockedError, LimitError
 from edagent.llm.base import ProviderError
@@ -33,29 +33,47 @@ def make_recorder(session: AsyncSession):
     return record
 
 
-def make_orchestrator(session: AsyncSession, *, call_timeout: float | None = None) -> Orchestrator:
-    """装配编排器：留痕 + 输出安全闸门 + 并发/限流 + 单次调用超时。"""
+def make_orchestrator(
+    session: AsyncSession, *, call_timeout: float | None = None, user_id: str = "dev"
+) -> Orchestrator:
+    """装配编排器：留痕 + 输出安全闸门 + 并发/限流 + 单次调用超时 + 用量计量。"""
 
     cfg = get_config()
+
+    async def usage_sink(payload: dict[str, Any]) -> None:
+        """用量估算写配额表（次数精确，token 为估算）。"""
+
+        await usage.record_usage(
+            session, user_id, calls=1, tokens=int(payload.get("total_tokens", 0))
+        )
+
     return Orchestrator(
         make_recorder(session),
         output_guard=moderation.make_output_guard(),
         limiter=get_limiter(),
         call_timeout=cfg.limits.call_timeout if call_timeout is None else call_timeout,
+        usage_sink=usage_sink,
     )
 
 
 @asynccontextmanager
 async def ai_call(
-    session: AsyncSession, *, task: str, target_type: str, target_id: str = ""
+    session: AsyncSession,
+    *,
+    task: str,
+    target_type: str,
+    target_id: str = "",
+    user_id: str = "dev",
 ) -> AsyncIterator[None]:
     """把编排层异常翻译成统一业务错误，并补写输出拦截留痕。
 
+    - 配额超额 → 90005（HTTP 429）；
     - 模型输出命中安全策略 → 写 `moderation_logs` + 90003（不降级）；
     - 触发限流/并发上限 → 90004（HTTP 429）；
     - 模型不可用（无 fallback 时）→ 90001（HTTP 503）。
     """
 
+    await usage.check_quota(session, user_id)
     try:
         yield
     except ContentBlockedError as exc:
