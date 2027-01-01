@@ -89,6 +89,62 @@ deploy/     安装与部署手册
 tools/      校验、演示与本地参考服务脚本
 ```
 
+## 接入大模型（AI 批改）
+
+批改域的**主观题参考分**由真实大模型给出（证据必须逐字来自学生作答，正式成绩仍以教师复核为准）。
+接入层不绑厂商：协议 / 地址 / 模型 / 密钥都写在 `config.yaml`，密钥只从环境变量读。
+
+```yaml
+default_provider: minimax
+providers:
+  - name: minimax            # 批改这类结构化任务：首轮合规、3~6s
+    protocol: openai_compatible
+    base_url: https://api.minimaxi.com/v1
+    model: MiniMax-M3.1-Flash
+    api_key: ${MINIMAX_API_KEY}
+    requires_key: true
+  - name: minimax-m4         # 推理更强：出题、资料整理
+    model: MiniMax-M4
+    api_key: ${MINIMAX_API_KEY}
+    requires_key: true
+```
+
+```powershell
+$env:MINIMAX_API_KEY = "你的 key"      # 或 export MINIMAX_API_KEY=...
+backend\.venv\Scripts\python.exe tools\smoke_grading_minimax.py   # 真跑一次 AI 批改（正例 + 反例）
+```
+
+- 没配 key → 自动退回 mock，批改结果标 `degraded` 并写明原因，不假装是 AI 判的；
+- 结果里留痕 `ai_provider` / `ai_model`，界面写明"AI 判分 · 模型名"；
+- 配置模板见 `config.example.yaml`，验证记录见 `docs/review/2027-01-01-MiniMax接入与AI批改验证记录.md`。
+
+## 图片批改（拍照上传 + 讲解解析，2027-01-01）
+
+学生拍照上传作业 → 多模态模型识别题目与作答 → **判分打分 + 讲解解析 + 举一反三**（形态参考作业帮 / 学而思）。
+
+- 页面：`/assignments/photo`（导航里的「拍照批改」）
+- 接口：`POST /api/v1/grading/images`（multipart：`image`/`subject`/`grade`）、`GET /api/v1/grading/images/{id}`、`GET /api/v1/grading/images`
+- 每题给：题干、标准答案、你的作答、得分、**讲解**（解题思路 + 关键步骤 + 易错点）、**错因**；整体给：评语、下一步怎么练、举一反三
+- 模型：MiniMax 多模态（`minimax-m4`），参考分仍需教师复核
+- 隐私：图片只属于本人；图片不入模型留痕（留痕里以 `[图片]` 占位）
+- 样例作业图（本地生成，不联网）：`backend\.venv\Scripts\python.exe tools\make_sample_homework.py`
+- 真实链路冒烟：`backend\.venv\Scripts\python.exe tools\smoke_image_grading.py`
+
+## 三大新能力（2027-01-01）
+
+1. **制图**：`POST /api/v1/tools/figure` 把一份图形规格（坐标系 + 多函数 + 点/线段/多边形/圆 + 标注）
+   算成可渲染的图（采样、零点、关键点、函数交点、刻度建议）；`/tools/figure/from-text` 能从题干推出图。
+   题目可带图（`questions.figure`），**图过不了确定性校验就不配图**。
+   前端 `FigureView` 支持缩放、平移、悬停读坐标、图例开关与参数滑块。
+2. **理科 LaTeX**：理科题目的公式一律 `$...$`、`\frac{}`、`\sqrt{}`、`x^{2}`；裸公式会被确定性校验拦下
+   并指出位置；题干另存 `stem_plain` 供检索与朗读；前端用 KaTeX 渲染（`MathText`）。
+3. **知识矩阵**：`/knowledge`（学生）与 `/classes/knowledge`（教师）。矩阵 = 做题情况 + 学习进度 +
+   考点/知识点 + 多标签题库；由矩阵**归因**（"动点题做不动 → 坐标系没吃透"）并生成
+   **预习 / 复习 / 习惯调整**三类计划。口径见 `docs/structured/knowledge-graph.json`。
+
+口径与计划：`docs/plan/2027-01-01-制图升级与知识矩阵.md` ·
+验证记录：`docs/review/2027-01-01-制图与知识矩阵验证记录.md`
+
 ## 一致性自检（提交前跑一遍）
 
 ```powershell
@@ -98,9 +154,19 @@ cd ..
 python tools\verify_contract.py                   # 契约 ↔ 实现逐条对照
 python tools\verify_ddl.py                        # DDL ↔ ORM 对照
 python tools\verify_grading_testset.py            # 判分测试集自洽
+python tools\verify_theme_contrast.py            # 4 套配色对比度（WCAG）
 cd frontend
 pnpm exec vitest run                              # 63 项前端用例
 ```
+
+## 设计系统
+
+整站 UI 已按设计系统 v2 重做：**语义令牌 + 4 套配色（2 深 2 浅）+ 组件库 + 应用外壳 + 全局背景**。
+
+- 说明文档：[`docs/design-system.md`](docs/design-system.md)
+- 预览页：`/design`（所有组件 + 4 套配色取样，改样式先看这一页）
+- 配色切换：顶栏调色板按钮；深色默认「星夜紫金」，浅色「晨雾青 / 松林纸」，深色另有「暖炭琥珀」
+- 业务代码**只准用语义令牌类**（`bg-surface` / `text-fg` / `bg-primary` …），不准写死颜色
 
 ## 演示数据与自审材料
 

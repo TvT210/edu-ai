@@ -22,7 +22,7 @@ from pydantic import BaseModel, ValidationError
 
 from edagent.errors import ContentBlockedError
 from edagent.limits import Limiter
-from edagent.llm.base import Message, ProviderError
+from edagent.llm.base import Message, ProviderError, QuotaError
 from edagent.llm.registry import get_provider
 from edagent.usage import estimate_usage
 
@@ -48,7 +48,24 @@ class RunResult:
     usage: dict[str, int] = field(default_factory=dict)
 
 
-def _clip(text: str) -> str:
+def _clip(text: Any) -> str:
+    """截断留痕文本。
+
+    多模态消息的 content 可能是片段数组（文字 + 图片），这时只留文字部分，
+    图片本身不入库（留 base64 会把库撑爆），用 `[图片]` 占位。
+    """
+
+    if isinstance(text, list):
+        parts: list[str] = []
+        for item in text:
+            if not isinstance(item, dict):
+                continue
+            if item.get("type") == "text":
+                parts.append(str(item.get("text", "")))
+            elif item.get("type") in ("image_url", "image", "input_image"):
+                parts.append("[图片]")
+        text = "\n".join(p for p in parts if p)
+    text = str(text)
     return text if len(text) <= SNAPSHOT_LIMIT else text[:SNAPSHOT_LIMIT] + "…(截断)"
 
 
@@ -172,7 +189,8 @@ class Orchestrator:
         attempts = 0
         last_error = ""
         convo: list[Message] = list(messages)
-        input_text = "\n".join(m["content"] for m in messages)
+        # content 可能是多模态片段数组 → 用 _clip 取可读部分（图片以 [图片] 占位）
+        input_text = "\n".join(_clip(m.get("content", "")) for m in messages)
         input_snapshot = _clip(input_text)
 
         try:
@@ -239,6 +257,9 @@ class Orchestrator:
                     usage=usage,
                 )
             raise ProviderError(f"模型输出连续 {attempts} 次未通过结构化校验：{_clip(last_error)}")
+        except QuotaError:
+            # 额度不足：重试没有意义，直接把原因透出（不要浪费第二轮调用）
+            raise
         except ProviderError as exc:
             last_error = str(exc)
 
@@ -351,7 +372,7 @@ class Orchestrator:
             error = str(exc)
             raise
         finally:
-            input_text = "\n".join(m["content"] for m in messages)
+            input_text = "\n".join(_clip(m.get("content", "")) for m in messages)
             await self._report_usage(
                 {**estimate_usage(input_text, "".join(chunks)), "task": task}
             )

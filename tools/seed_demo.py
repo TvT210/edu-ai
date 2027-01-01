@@ -25,14 +25,14 @@ QUESTIONS = [
         "subject": "数学",
         "knowledge_point": "一元二次方程",
         "question_type": "single_choice",
-        "stem": "方程 x^2 - 3x + 2 = 0 的两根是（  ）",
+        "stem": "方程 $x^{2} - 3x + 2 = 0$ 的两根是（  ）",
         "options": [
             {"key": "A", "text": "1 和 2"},
             {"key": "B", "text": "1 和 3"},
             {"key": "C", "text": "2 和 3"},
         ],
         "answer": "A",
-        "analysis": "因式分解得 (x-1)(x-2)=0。",
+        "analysis": "因式分解得 $(x-1)(x-2)=0$。",
         "full_score": 3,
         "difficulty": "基础",
     },
@@ -40,14 +40,14 @@ QUESTIONS = [
         "subject": "数学",
         "knowledge_point": "二次函数",
         "question_type": "single_choice",
-        "stem": "函数 y = x^2 - 4x + 3 的对称轴是（  ）",
+        "stem": "函数 $y = x^{2} - 4x + 3$ 的对称轴是（  ）",
         "options": [
-            {"key": "A", "text": "x = 2"},
-            {"key": "B", "text": "x = -2"},
-            {"key": "C", "text": "x = 1"},
+            {"key": "A", "text": "$x = 2$"},
+            {"key": "B", "text": "$x = -2$"},
+            {"key": "C", "text": "$x = 1$"},
         ],
         "answer": "A",
-        "analysis": "对称轴 x = -b/(2a) = 2。",
+        "analysis": "对称轴 $x = -b/(2a) = 2$。",
         "full_score": 3,
         "difficulty": "提高",
     },
@@ -55,10 +55,10 @@ QUESTIONS = [
         "subject": "数学",
         "knowledge_point": "二次函数",
         "question_type": "subjective",
-        "stem": "已知二次函数 y = x^2 - 4x + 3，求它的顶点坐标与最小值。",
+        "stem": "已知二次函数 $y = x^{2} - 4x + 3$，求它的顶点坐标与最小值。",
         "options": [],
-        "answer": "顶点 (2, -1)，最小值 -1",
-        "analysis": "配方得 y = (x-2)^2 - 1。",
+        "answer": "顶点 $(2, -1)$，最小值 $-1$",
+        "analysis": "配方得 $y = (x-2)^{2} - 1$。",
         "full_score": 8,
         "difficulty": "挑战",
     },
@@ -163,22 +163,42 @@ def upload(base: str, title: str, content: str, subject: str = "数学") -> tupl
 
 def seed_questions(base: str, api: str) -> int:
     status, body = call(base, "/questions?limit=200")
-    existing = {q["stem"] for q in body.get("data", [])} if status == 200 else set()
+    rows = body.get("data", []) if status == 200 else []
+    existing = {q["stem"]: q for q in rows}
 
     created = 0
     for question in QUESTIONS:
-        if question["stem"] in existing:
+        found = existing.get(question["stem"])
+        if found is not None:
+            # 已经在库里：待审的补一次审题（重复跑脚本要幂等）
+            if found.get("status") == "draft":
+                status, review_body = call(
+                    base,
+                    f"/questions/{found['id']}/review",
+                    {
+                        "reviewer": "teacher-01",
+                        "conclusion": "pass",
+                        "comment": "演示数据，直接通过",
+                    },
+                )
+                if status == 200 and review_body.get("code") == 0:
+                    print(f"[题目] 已存在，补审题：{question['stem'][:22]}…")
+                else:
+                    print(f"[题目] 审题失败：{review_body.get('message')}")
             continue
         status, body = call(base, "/questions", question)
         if status != 200 or body.get("code") != 0:
             print(f"[题目] 入库失败：{body.get('message')}")
             continue
         question_id = body["data"]["id"]
-        call(
+        status, review_body = call(
             base,
-            "/questions/{question_id}/review",
+            f"/questions/{question_id}/review",
             {"reviewer": "teacher-01", "conclusion": "pass", "comment": "演示数据，直接通过"},
         )
+        if status != 200 or review_body.get("code") != 0:
+            print(f"[题目] 审题失败：{review_body.get('message')}")
+            continue
         created += 1
         print(f"[题目] 已入库并审题：{question['stem'][:22]}…")
     return created
@@ -229,7 +249,7 @@ def compose_and_export(base: str, api: str) -> None:
             {"question_type": "fill_blank", "count": 1, "score": 4},
             {"question_type": "subjective", "count": 1, "score": 8},
         ],
-        "difficulty_ratio": {"基础": 60, "提高": 30, "挑战": 10},
+        "difficulty_ratio": {"基础": 50, "提高": 50, "挑战": 0},
         "knowledge_points": [],
     }
     status, body = call(

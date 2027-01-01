@@ -23,8 +23,11 @@ from app.modules import (
     assignments_router,
     error_book_router,
     exports_router,
+    figure_router,
     grading_results_router,
     grading_tasks_router,
+    image_router,
+    knowledge_router,
     materials_router,
     meta_router,
     papers_router,
@@ -81,6 +84,9 @@ def create_app() -> FastAPI:
     app.include_router(grading_tasks_router, prefix=cfg.api_prefix)
     app.include_router(grading_results_router, prefix=cfg.api_prefix)
     app.include_router(error_book_router, prefix=cfg.api_prefix)
+    app.include_router(knowledge_router, prefix=cfg.api_prefix)
+    app.include_router(figure_router, prefix=cfg.api_prefix)
+    app.include_router(image_router, prefix=cfg.api_prefix)
     return app
 
 

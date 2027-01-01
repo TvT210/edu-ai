@@ -1,0 +1,67 @@
+{
+  "version": "figure-spec@1.0.0",
+  "owner": "A（口径冻结：制图引擎、题目带图、前端渲染都以此为准）",
+  "note": "统一图形规格。前端只渲染不计算；后端负责采样、交点、刻度建议等确定性计算。一张图 = 一个 spec，可直接嵌进题目（questions.figure 字段）。",
+  "kinds": ["coordinate", "geometry", "hybrid"],
+  "spec": {
+    "kind": "coordinate | geometry | hybrid",
+    "title": "图题说明（可选，显示在图上方）",
+    "axes": {
+      "x": { "min": -10, "max": 10, "label": "x", "ticks": 1 },
+      "y": { "min": -10, "max": 10, "label": "y", "ticks": 1 },
+      "grid": true,
+      "origin": true,
+      "unit_x": 1,
+      "unit_y": 1
+    },
+    "functions": [
+      {
+        "id": "f1",
+        "expr": "x**2 - 3*x + 2",
+        "label": "y = x^2 - 3x + 2",
+        "style": "solid",
+        "token": "primary",
+        "visible": true,
+        "domain": [-10, 10],
+        "params": [
+          { "name": "a", "value": 1, "min": 0.5, "max": 3, "step": 0.5, "label": "a" }
+        ]
+      }
+    ],
+    "points": [
+      { "id": "A", "x": 1, "y": 0, "label": "A", "token": "accent", "kind": "point" }
+    ],
+    "segments": [
+      { "id": "s1", "from": [0, 0], "to": [4, 0], "label": "AB", "token": "info" }
+    ],
+    "polygons": [
+      { "id": "p1", "points": [[0, 0], [4, 0], [0, 3]], "label": "△ABC", "token": "warning" }
+    ],
+    "circles": [
+      { "id": "c1", "center": [0, 0], "radius": 2, "label": "⊙O", "token": "danger" }
+    ],
+    "annotations": [
+      { "id": "a1", "text": "顶点", "x": 2, "y": -1, "anchor": "ne", "token": "muted" }
+    ],
+    "marks": [
+      { "id": "m1", "x": 2, "y": -1, "kind": "right_angle", "size": 0.4 }
+    ]
+  },
+  "tokens": ["primary", "accent", "success", "warning", "danger", "info", "muted"],
+  "rules": [
+    "坐标一律用数学坐标系：x 向右、y 向上；前端渲染时自行处理屏幕方向。",
+    "token 是语义色名（不是色值），由前端映射到当前主题的 --primary/--accent/... 令牌。",
+    "函数表达式沿用 tools/function_graph 的语法（支持 x、+ - * / ^、括号、sin/cos/tan/log/sqrt 等）。",
+    "标点的图形对象（点/线段/多边形/圆）坐标为数学坐标，不是像素。",
+    "params 用于「可动函数图」：参数名必须是表达式里的标识符；拖动时前端改参数值再取一次图。",
+    "题目里的图（questions.figure）是同一份 spec 的子集：只允许 functions/points/segments/polygons/circles/annotations/axes，去掉交互参数。",
+    "图形与题干必须一致：出题时模型给的 figure 要过确定性校验（表达式可解析、点的坐标在视窗内、答案与图中标注自洽），校验不过就不带图。"
+  ],
+  "computed": {
+    "functions[].points": "采样点 [[x, y], ...]",
+    "functions[].zeros": "与 x 轴交点",
+    "functions[].key_points": "顶点/极值/对称轴等关键点",
+    "intersections": "两两函数的交点（用于标注与答案核对）",
+    "ticks": "建议刻度间隔"
+  }
+}

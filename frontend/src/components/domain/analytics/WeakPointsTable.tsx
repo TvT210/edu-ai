@@ -20,22 +20,29 @@ export type WeakPoint = {
 export function WeakPointsTable({ weakPoints }: { weakPoints: WeakPoint[] }) {
   return (
     <DataTable<WeakPoint>
+      dense
       columns={[
-        { key: "knowledge_point", title: "知识点" },
+        {
+          key: "knowledge_point",
+          title: "知识点",
+          render: (row) => <span className="text-base font-medium text-fg">{row.knowledge_point}</span>,
+        },
         {
           key: "mastery",
           title: "班级平均掌握度",
           render: (row) => {
             const percent = toPercent(row.mastery) ?? 0;
             return (
-              <div className="flex items-center gap-3">
+              <div className="flex min-w-[10rem] items-center gap-3">
                 <Progress
                   value={percent}
                   tone={masteryTone(percent)}
                   showPercent={false}
+                  active={false}
+                  size="sm"
                   className="w-28"
                 />
-                <span className="tabular-nums text-sm text-ink">{percent}%</span>
+                <span className="w-12 tabular-nums text-base text-fg">{percent}%</span>
               </div>
             );
           },

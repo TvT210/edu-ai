@@ -115,6 +115,6 @@ describe("我的学情页", () => {
     render(<AnalyticsPage />);
 
     await screen.findAllByText("共 12 条作答");
-    expect(screen.getByText(/不做班级排名/)).toBeInTheDocument();
+    expect(screen.getByText(/不做班级排名，也不显示同学的分数/)).toBeInTheDocument();
   });
 });

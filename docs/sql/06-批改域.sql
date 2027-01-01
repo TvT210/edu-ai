@@ -80,6 +80,8 @@ CREATE TABLE IF NOT EXISTS grading_results (
     full_score    DOUBLE PRECISION NOT NULL DEFAULT 0,
     degraded      INTEGER     NOT NULL DEFAULT 0,
     degrade_reason TEXT       NOT NULL DEFAULT '',
+    ai_provider   VARCHAR(32) NOT NULL DEFAULT '',   -- 参考分出自哪个 provider
+    ai_model      VARCHAR(64) NOT NULL DEFAULT '',   -- 参考分出自哪个模型
     final_score   DOUBLE PRECISION,
     review_comment TEXT       NOT NULL DEFAULT '',
     reviewer      VARCHAR(64) NOT NULL DEFAULT '',

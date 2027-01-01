@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+﻿import { render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/x" }));
@@ -36,7 +36,7 @@ describe("页面冒烟（mock 模式）", () => {
     await waitFor(() => {
       expect(screen.getByText("二次函数笔记（必修）")).toBeInTheDocument();
     });
-  });
+  }, 60000);
 
   it("错题本能渲染错题列表", async () => {
     const { default: ErrorBookPage } = await import("../../../app/(student)/error-book/page");
@@ -44,7 +44,7 @@ describe("页面冒烟（mock 模式）", () => {
     await waitFor(() => {
       expect(screen.getByText(/求顶点坐标与最小值/)).toBeInTheDocument();
     });
-  });
+  }, 60000);
 
   it("作业页能渲染作答表单", async () => {
     const { default: AssignmentsPage } = await import("../../../app/(student)/assignments/page");
@@ -53,5 +53,6 @@ describe("页面冒烟（mock 模式）", () => {
       expect(screen.getByText("第一章检测（数学）")).toBeInTheDocument();
     });
     expect(screen.getByText("提交并批改")).toBeInTheDocument();
-  });
+  }, 60000);
 });
+

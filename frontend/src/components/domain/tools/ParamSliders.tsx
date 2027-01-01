@@ -18,18 +18,22 @@ export function ParamSliders({
   if (!params.length) return null;
 
   return (
-    <div className="space-y-4">
+    <div className="grid gap-3 sm:grid-cols-2">
       {params.map((param) => (
-        <Slider
+        <div
           key={param.name}
-          label={`参数 ${param.name}`}
-          value={param.value}
-          min={param.min}
-          max={param.max}
-          step={param.step}
-          unit={param.unit}
-          onChange={(value) => onChange(param.name, value)}
-        />
+          className="rounded-md border border-line bg-surface-2 px-4 py-3"
+        >
+          <Slider
+            label={`参数 ${param.name}`}
+            value={param.value}
+            min={param.min}
+            max={param.max}
+            step={param.step}
+            unit={param.unit}
+            onChange={(value) => onChange(param.name, value)}
+          />
+        </div>
       ))}
     </div>
   );

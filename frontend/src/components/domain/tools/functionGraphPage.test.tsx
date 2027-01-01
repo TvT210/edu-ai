@@ -63,7 +63,8 @@ describe("函数图页", () => {
     const { container } = render(<FunctionGraphPage />);
 
     expect(await screen.findByText("原式：")).toBeInTheDocument();
-    expect(container.querySelector("path")?.getAttribute("d")).toBe(
+    // 外壳图标也是 SVG path，这里只取函数图本身的那一张 SVG
+    expect(container.querySelector('svg[role="img"] path')?.getAttribute("d")).toBe(
       "M56.00,24.00 L376.00,376.00 L696.00,24.00",
     );
   });

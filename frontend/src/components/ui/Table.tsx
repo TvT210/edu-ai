@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 
 /**
  * 数据表格：列定义 + 行数据；空数据与加载态各自有说法。
- * 共享层只增不改（既有导出不动）。
  */
 
 export type Column<T> = {
@@ -18,47 +17,57 @@ export function DataTable<T>({
   rows,
   empty = "暂无数据",
   caption,
+  dense = false,
 }: {
   columns: Column<T>[];
   rows: T[];
   empty?: string;
   caption?: string;
+  dense?: boolean;
 }) {
   if (!rows.length) {
     return (
-      <div className="rounded-card border border-dashed border-surface-line bg-white/60 px-5 py-8 text-center text-sm text-slate-500">
+      <div className="rounded-md border border-dashed border-line bg-surface-2 px-5 py-8 text-center text-sm text-muted">
         {empty}
       </div>
     );
   }
 
+  const cellPad = dense ? "px-3 py-2" : "px-3.5 py-3";
+
   return (
-    <div className="overflow-x-auto">
+    <div className="overflow-x-auto rounded-md border border-line">
       <table className="w-full border-collapse text-base">
-        {caption ? <caption className="mb-2 text-left text-sm text-slate-500">{caption}</caption> : null}
+        {caption ? (
+          <caption className="px-3.5 py-2 text-left text-sm text-muted">{caption}</caption>
+        ) : null}
         <thead>
-          <tr className="border-b border-surface-line text-sm text-slate-500">
+          <tr className="border-b border-line bg-surface-2 text-sm text-muted">
             {columns.map((col) => (
               <th
                 key={col.key}
                 scope="col"
                 style={col.width ? { width: col.width } : undefined}
-                className={`px-3 py-2 font-medium ${col.align === "right" ? "text-right" : "text-left"}`}
+                className={`${cellPad} font-medium ${col.align === "right" ? "text-right" : "text-left"}`}
               >
                 {col.title}
               </th>
             ))}
           </tr>
         </thead>
-        <tbody>
+        <tbody className="divide-y divide-line/70">
           {rows.map((row, index) => (
-            <tr key={index} className="border-b border-surface-line/70 last:border-0">
+            <tr key={index} className="transition-colors hover:bg-surface-2/70">
               {columns.map((col) => (
                 <td
                   key={col.key}
-                  className={`px-3 py-3 align-middle ${col.align === "right" ? "text-right tabular-nums" : "text-left"}`}
+                  className={`${cellPad} align-middle ${
+                    col.align === "right" ? "text-right tabular-nums" : "text-left"
+                  }`}
                 >
-                  {col.render ? col.render(row, index) : String((row as Record<string, unknown>)[col.key] ?? "")}
+                  {col.render
+                    ? col.render(row, index)
+                    : String((row as Record<string, unknown>)[col.key] ?? "")}
                 </td>
               ))}
             </tr>

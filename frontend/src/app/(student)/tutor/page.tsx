@@ -2,6 +2,15 @@
 
 import { useCallback, useEffect, useState } from "react";
 
+import {
+  Check,
+  Headphones,
+  MessageCircle,
+  MessageSquare,
+  Send,
+  TriangleAlert,
+} from "lucide-react";
+
 import { TutorTurnCard } from "@/components/domain/tutor/TutorTurnCard";
 import {
   errorTypeMeta,
@@ -11,7 +20,7 @@ import {
   voiceSelectable,
   voiceStatusMeta,
 } from "@/components/domain/tutor/turnMeta";
-import { PageShell } from "@/components/domain/shell/PageShell";
+import { AppShell } from "@/components/domain/shell/AppShell";
 import {
   Badge,
   Button,
@@ -19,6 +28,9 @@ import {
   CardSkeleton,
   EmptyState,
   ErrorState,
+  Field,
+  Progress,
+  Segmented,
   Select,
   TextArea,
 } from "@/components/ui";
@@ -166,15 +178,31 @@ export default function TutorPage() {
     }
   };
 
+  const onLevelChange = (next: string) => {
+    if (session) void switchLevel(next);
+    else setLevel(next);
+  };
+
+  const onVoiceChange = (next: string) => {
+    if (session) void switchVoice(next);
+    else setVoiceId(next);
+  };
+
   const currentVoice = voices.find((item) => item.voice_id === (session?.voice_id ?? voiceId));
+  const currentLevel = levels.find((item) => item.level === (session?.level ?? level));
   const voiceStatus = voiceStatusMeta(currentVoice?.status);
   const correctionCount = turns.reduce((sum, item) => sum + item.turn.corrections.length, 0);
+  const topicCount = session?.topics.length ?? 0;
+  const topicPercent =
+    session && topicCount > 0
+      ? Math.min(100, Math.round(((session.topic_index + 1) / topicCount) * 100))
+      : 0;
 
   return (
-    <PageShell
+    <AppShell
       title="虚拟外教"
       subtitle="开口练习，随时切换难度与音色"
-      icon="🗣️"
+      icon={<MessageCircle className="h-5 w-5" />}
     >
       {listLoading ? (
         <CardSkeleton lines={3} />
@@ -190,57 +218,73 @@ export default function TutorPage() {
         />
       ) : (
         <>
-          <Card title="开始会话">
-            <div className="grid gap-3 sm:grid-cols-2">
-              <label className="flex flex-col gap-1 text-sm text-slate-500">
-                难度档位
-                <Select
+          <Card
+            title="开始会话"
+            description="选好难度档位和音色；会话中切换会立即生效"
+            extra={
+              currentVoice?.cloned ? (
+                <Badge tone="warning">克隆音色</Badge>
+              ) : (
+                <Badge tone="info">英语口语</Badge>
+              )
+            }
+          >
+            <div className="grid gap-5 sm:grid-cols-2">
+              <div className="space-y-2">
+                <p className="text-sm text-muted">难度档位</p>
+                <Segmented
                   value={level}
-                  onChange={(event) =>
-                    session ? void switchLevel(event.target.value) : setLevel(event.target.value)
-                  }
-                  disabled={switching}
-                >
-                  {levels.map((item) => (
-                    <option key={item.level} value={item.level}>
-                      {item.name}（{strictnessLabel(item.strictness)}）
-                    </option>
-                  ))}
-                </Select>
-              </label>
+                  onChange={onLevelChange}
+                  options={levels.map((item) => ({ value: item.level, label: item.name }))}
+                />
+                <p className="text-sm text-muted">
+                  {currentLevel
+                    ? `纠错严格度：${strictnessLabel(currentLevel.strictness)} · 每句最多 ${currentLevel.max_sentence_words} 词`
+                    : "挑一个适合当前水平的档位"}
+                </p>
+              </div>
 
-              <label className="flex flex-col gap-1 text-sm text-slate-500">
-                音色
+              <Field label="音色" hint="克隆音色只属于你自己，不会在班级里共享">
                 <Select
                   value={session?.voice_id ?? voiceId}
-                  onChange={(event) =>
-                    session ? void switchVoice(event.target.value) : setVoiceId(event.target.value)
-                  }
+                  onChange={(event) => onVoiceChange(event.target.value)}
                   disabled={switching}
                 >
                   {voices.map((item) => (
-                    <option key={item.voice_id} value={item.voice_id} disabled={!voiceSelectable(Boolean(item.cloned), item.status)}>
+                    <option
+                      key={item.voice_id}
+                      value={item.voice_id}
+                      disabled={!voiceSelectable(Boolean(item.cloned), item.status)}
+                    >
                       {item.name}
                       {item.cloned ? "（克隆音色）" : ""}
                       {item.status && item.status !== "ready" ? `（${item.status}）` : ""}
                     </option>
                   ))}
                 </Select>
-              </label>
+              </Field>
             </div>
 
             {currentVoice?.cloned ? (
-              <p className="mt-3 rounded-tile bg-amber-50 px-3 py-2 text-sm text-amber-700">
-                当前音色是克隆音色，不是真人外教；克隆音色只属于你自己，不会在班级里共享。
-                {voiceStatus ? `（状态：${voiceStatus.label}）` : ""}
-              </p>
+              <div className="mt-4 flex items-start gap-2 rounded-md border border-warning/25 bg-warning-soft px-4 py-3">
+                <TriangleAlert aria-hidden className="mt-0.5 h-5 w-5 shrink-0 text-warning" />
+                <p className="text-base text-fg">
+                  当前音色是克隆音色，不是真人外教；克隆音色只属于你自己，不会在班级里共享。
+                  {voiceStatus ? `（状态：${voiceStatus.label}）` : ""}
+                </p>
+              </div>
             ) : null}
 
             <div className="mt-4 flex flex-wrap items-center gap-3">
-              <Button onClick={() => void startSession()} loading={starting} disabled={!voices.length}>
+              <Button
+                onClick={() => void startSession()}
+                loading={starting}
+                disabled={!voices.length}
+                icon={<Headphones className="h-4 w-4" />}
+              >
                 {session ? "换一个新会话" : "开始会话"}
               </Button>
-              <span className="text-sm text-slate-500">
+              <span className="text-base text-muted">
                 难度和音色在会话中可以直接切换，切换后立刻生效
               </span>
             </div>
@@ -250,64 +294,102 @@ export default function TutorPage() {
             <Card
               className="mt-5"
               title="当前会话"
+              description="难度、音色和话题都以服务端会话状态为准"
               extra={
                 <div className="flex flex-wrap gap-2">
-                  <Badge tone="brand">{session.level_name}</Badge>
-                  <Badge tone="muted">
+                  <Badge tone="primary">
+                    {currentLevel
+                      ? `${session.level_name} · 纠错${strictnessLabel(currentLevel.strictness)}`
+                      : session.level_name}
+                  </Badge>
+                  <Badge tone={currentVoice?.cloned ? "warning" : "neutral"}>
                     {currentVoice?.name ?? session.voice_id}
                     {currentVoice?.cloned ? " · 克隆音色" : ""}
                   </Badge>
                 </div>
               }
             >
-              <p className="text-sm text-slate-500">
-                第 {session.turns_count}/{session.max_turns} 轮 · 状态 {session.status}
-              </p>
+              <div className="flex flex-wrap items-center gap-2 text-base text-muted">
+                <span className="inline-flex items-center gap-1.5">
+                  <MessageCircle aria-hidden className="h-4 w-4" />第 {session.turns_count}/
+                  {session.max_turns} 轮
+                </span>
+                <Badge tone="neutral" size="sm">
+                  状态 {session.status}
+                </Badge>
+              </div>
 
-              <div className="mt-3">
-                <p className="text-sm text-slate-500">话题进度</p>
-                <ul className="mt-2 flex flex-wrap gap-2">
-                  {session.topics.map((topic, index) => (
-                    <li key={`${topic}-${index}`}>
-                      <span
-                        className={`inline-block rounded-pill px-3 py-1 text-sm ${
-                          index === session.topic_index
-                            ? "bg-brand text-white"
-                            : index < session.topic_index
-                              ? "bg-brand-soft text-brand"
-                              : "border border-surface-line bg-white text-slate-500"
-                        }`}
-                      >
-                        {topic}
-                      </span>
-                    </li>
-                  ))}
+              <div className="mt-4">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-base font-medium text-fg">话题进度</p>
+                  <span className="text-sm tabular-nums text-muted">
+                    {topicCount > 0 ? Math.min(session.topic_index + 1, topicCount) : 0}/{topicCount}
+                  </span>
+                </div>
+                <Progress
+                  className="mt-2"
+                  value={topicPercent}
+                  tone="primary"
+                  showPercent={false}
+                  active={false}
+                  size="sm"
+                />
+                <ul className="mt-3 flex flex-wrap gap-2">
+                  {session.topics.map((topic, index) => {
+                    const isCurrent = index === session.topic_index;
+                    const isDone = index < session.topic_index;
+                    return (
+                      <li key={`${topic}-${index}`}>
+                        <span
+                          className={`inline-flex items-center gap-1.5 rounded-pill border px-3 py-1.5 text-sm ${
+                            isCurrent
+                              ? "border-primary/40 bg-primary text-primary-fg"
+                              : isDone
+                                ? "border-transparent bg-primary-soft text-primary"
+                                : "border-line bg-surface text-muted"
+                          }`}
+                        >
+                          {isDone ? <Check aria-hidden className="h-3.5 w-3.5" /> : null}
+                          {topic}
+                        </span>
+                      </li>
+                    );
+                  })}
                 </ul>
-                <p className="mt-2 text-sm text-slate-500">
-                  正在聊：{session.topic}
-                </p>
+                <p className="mt-2 text-base text-muted">正在聊：{session.topic}</p>
               </div>
             </Card>
           ) : null}
 
-          <Card className="mt-5" title="对话">
+          <Card
+            className="mt-5"
+            title="对话"
+            description="用英语说一句，外教会给回复、追问和纠错"
+            extra={
+              session ? (
+                <Badge tone="info" size="sm">
+                  {turns.length} 轮 · {correctionCount} 条纠错
+                </Badge>
+              ) : null
+            }
+          >
             {!session ? (
               <EmptyState
-                icon="🎧"
+                icon={<Headphones className="h-5 w-5" />}
                 title="还没开始会话"
                 description="选好难度和音色，点上面的「开始会话」就能和外教聊天啦。"
               />
             ) : (
               <>
                 {turns.length ? (
-                  <div className="space-y-4">
+                  <div className="space-y-5">
                     {turns.map((record) => (
                       <TutorTurnCard key={record.key} turn={record.turn} input={record.input} />
                     ))}
                   </div>
                 ) : (
                   <EmptyState
-                    icon="💬"
+                    icon={<MessageSquare className="h-5 w-5" />}
                     title="还没开口"
                     description="用英语说一句试试，比如：Hello! My name is Li Ming."
                   />
@@ -326,10 +408,15 @@ export default function TutorPage() {
                     onChange={(event) => setInput(event.target.value)}
                   />
                   <div className="flex flex-wrap items-center gap-3">
-                    <Button onClick={() => void sendTurn()} loading={sending} disabled={!input.trim()}>
+                    <Button
+                      onClick={() => void sendTurn()}
+                      loading={sending}
+                      disabled={!input.trim()}
+                      icon={<Send className="h-4 w-4" />}
+                    >
                       发送
                     </Button>
-                    <span className="text-sm text-slate-500">
+                    <span className="text-base text-muted">
                       本次共 {turns.length} 轮 · 累计 {correctionCount} 条纠错
                     </span>
                   </div>
@@ -339,26 +426,37 @@ export default function TutorPage() {
           </Card>
 
           {turns.some((record) => record.turn.corrections.length) ? (
-            <Card className="mt-5" title="纠错小结">
+            <Card
+              className="mt-5"
+              title="纠错小结"
+              description="把刚才每一轮的纠正汇总在一起，方便复习"
+              extra={<Badge tone="info">{correctionCount} 条</Badge>}
+            >
               <ul className="space-y-2">
                 {turns
                   .flatMap((record) => record.turn.corrections)
-                  .map((correction, index) => (
-                    <li
-                      key={`${correction.original}-${index}`}
-                      className="rounded-tile border border-surface-line bg-white px-3 py-2 text-sm"
-                    >
-                      <span className="font-medium text-ink">{correction.corrected}</span>
-                      <span className="ml-2 text-slate-500">
-                        {severityMeta(correction.severity).label} · {errorTypeMeta(correction.error_type)}
-                      </span>
-                    </li>
-                  ))}
+                  .map((correction, index) => {
+                    const severity = severityMeta(correction.severity);
+                    return (
+                      <li
+                        key={`${correction.original}-${index}`}
+                        className="rounded-md border border-line bg-surface-2 px-3 py-2"
+                      >
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-base font-medium text-fg">{correction.corrected}</span>
+                          <Badge tone={severity.tone} size="sm">
+                            {`${severity.label} · ${errorTypeMeta(correction.error_type)}`}
+                          </Badge>
+                        </div>
+                        <p className="mt-1 text-sm text-muted">原句：{correction.original}</p>
+                      </li>
+                    );
+                  })}
               </ul>
             </Card>
           ) : null}
         </>
       )}
-    </PageShell>
+    </AppShell>
   );
 }

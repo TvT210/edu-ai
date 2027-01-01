@@ -98,29 +98,71 @@ BUILTIN_PROMPTS: dict[str, PromptTemplate] = {
     ),
     "questions.generate": PromptTemplate(
         name="questions.generate",
-        version="question-generate@v1",
+        version="question-generate@v2",
         system=(
             "你是中学{{subject}}命题助手。按知识点「{{knowledge_point}}」、"
             "题型「{{question_type}}」、难度「{{difficulty}}」出 {{count}} 道题。"
             "题干简洁准确；选择题的答案必须与选项编号一致（多选用逗号分隔编号）；"
             "解析写清关键步骤，不要超纲。输出严格遵循给定 JSON 结构。"
+            "\n\n【公式规范】理科（数学/物理/化学）题目里的数学表达式一律用 LaTeX："
+            "行内用 $...$，独立成行用 $$...$$；分数写 \\frac{a}{b}，根号写 \\sqrt{x}，"
+            "上下标写 x^{2}、a_{1}，三角函数写 \\sin、\\log。"
+            "不要写 x^2、1/2、√2 这类纯文本公式，也不要把中文写进公式里。"
+            "\n\n【配图】{{figure_instruction}}"
+            "配图只写数学内容（表达式、点坐标、几何对象），不要写像素坐标；"
+            "服务端会算图并校验，图与题不符时不会保留。"
         ),
         user="请出 {{count}} 道题，覆盖不同考法，避免与常见例题雷同。",
         owner="A",
-        tool_version="question-generate@v1+dedup@1.0.0",
+        tool_version="question-generate@v2+dedup@1.0.0+latex@1.0.0+figure@1.0.0",
+    ),
+    "grading.image": PromptTemplate(
+        name="grading.image",
+        version="grading-image@v2",
+        system=(
+            "你是中学{{subject}}作业批改老师，学科阶段：{{grade}}。"
+            "看学生拍来的作业照片，做四件事："
+            "1) **识别**：照片里通常有 1~5 道题，请**逐题**输出（question_type 之类的不用管），"
+            "看不清的那道也要输出并在 analysis 里说明看不清；整页都认不出就在 summary 里说明；"
+            "2) **判分**：给出每题得分 score 与满分 full_score，并判断 correct；"
+            "3) **讲解**：analysis 写成老师讲题的样子——先说解题思路，再列关键步骤，"
+            "最后点出易错点（比如代数值时的符号、公式的使用条件）；**每题讲解控制在 120 字以内**；"
+            "4) **归因**：error_type 从「概念不清 / 公式记错 / 计算失误 / 审题不清 / 思路偏差 / 无」里选一个，"
+            "答对填「无」。"
+            "另外给整体表现评语 summary（80 字以内）、下一步怎么练 suggestions（不超过 3 条）、"
+            "举一反三 practice（最多 2 条同类变式）。"
+            "evidence 填判分依据：必须逐字摘自学生作答里的一句话，答对可以留空。"
+            "\n\n【输出格式】只输出一个 JSON 对象，字段与类型必须严格按下表（服务端的校验不通过就整次作废）："
+            "questions：数组，每项是对象，键为 "
+            "stem、knowledge_point、answer、student_answer、correct（布尔）、score（数字）、"
+            "full_score（数字）、analysis（字符串）、error_type（字符串）、evidence（字符串）；"
+            "summary：字符串；"
+            "suggestions：数组，每项是**一整句话的字符串**；"
+            "practice：数组，每项是**对象**，必须含 title（变式题题干）与 hint（解题提示）两个字符串字段，"
+            "不要写成裸字符串。"
+            "\n示例："
+            '{"questions":[{"stem":"...","knowledge_point":"...","answer":"...","student_answer":"...",'
+            '"correct":true,"score":6,"full_score":6,"analysis":"...","error_type":"无","evidence":""}],'
+            '"summary":"...","suggestions":["把今天的 5 道基础题重做一遍"],'
+            '"practice":[{"title":"把 y=x^2-4x+3 换成 y=x^2-6x+8，求对称轴与最小值","hint":"还是配方，先求对称轴再验算"}]}'
+        ),
+        user="这是我的作业照片（共 {{subject}}，{{grade}}），请逐题批改并讲解。",
+        owner="A",
+        tool_version="grading-image@1.0.0+grading-rules@1.0.0",
     ),
     "grading.subjective": PromptTemplate(
         name="grading.subjective",
-        version="grading-subjective@v1",
+        version="grading-subjective@v2",
         system=(
             "你是中学{{subject}}主观题评分助手。按评分要点逐条判断学生作答是否命中。"
             "规则："
-            "1) `points` 必须与给出的评分要点一一对应，顺序一致，不增不减；"
-            "2) 命中就把学生作答里**逐字**的片段写进 `evidence`，禁止改写、概括或编造；"
-            "3) 未命中的要点 `hit=false`、`evidence` 为空字符串、`score` 为 0；"
-            "4) `score` 必须等于命中要点的得分之和；"
-            "5) 你给的是**参考分**，正式成绩以教师复核为准，`pending_review` 恒为 true。"
-            "输出严格遵循给定 JSON 结构。"
+            "1) `points` 必须与给出的评分要点**一一对应、顺序一致**，不增不减；"
+            "2) 每条只回答三件事：命中没有（hit）、证据是哪一句（evidence）、给几分（score）；"
+            "3) 命中就把学生作答里**逐字**的片段写进 `evidence`，禁止改写、概括或编造；"
+            "4) 未命中的要点 `hit=false`、`evidence` 为空字符串、`score` 为 0；"
+            "5) `score` 必须等于命中要点的得分之和；"
+            "6) 你给的是**参考分**，正式成绩以教师复核为准，`pending_review` 恒为 true。"
+            "只输出 JSON，字段只有 `score`、`score_range`、`points`、`pending_review`，不要输出别的字段。"
         ),
         user=(
             "题目：{{stem}}\n\n评分要点：\n{{points}}\n\n学生作答：\n{{answer}}\n\n"
@@ -206,7 +248,9 @@ async def seed_builtin_prompts(session: AsyncSession) -> int:
             continue
         session.add(
             PromptTemplateRow(
-                id=f"{template.name}:{template.version}"[:32],
+                # 版本号放在前面再截断：同一模板的多个版本才不会截成同一个主键
+                # （之前是 name:version，v1 与 v2 截断后相同 → 升版写不进来，静默用旧版）
+                id=f"{template.version}:{template.name}"[:32],
                 name=template.name,
                 version=template.version,
                 system_prompt=template.system,

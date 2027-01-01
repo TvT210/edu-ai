@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 
+import { Compass } from "lucide-react";
+
 import { Badge, Button, EmptyState, Field, TextArea, TextInput } from "@/components/ui";
 import type { InterventionOut } from "@/lib/types";
 
@@ -16,7 +18,7 @@ export function InterventionList({ items }: { items: InterventionOut[] }) {
   if (!items.length) {
     return (
       <EmptyState
-        icon="🧭"
+        icon={<Compass className="h-5 w-5" />}
         title="还没有干预建议"
         description="根据班级掌握度和错因分布给出建议，确认后即可下发并留痕。"
       />
@@ -26,15 +28,15 @@ export function InterventionList({ items }: { items: InterventionOut[] }) {
   return (
     <ul className="space-y-3">
       {items.map((item) => (
-        <li key={item.id} className="rounded-card border border-surface-line bg-white px-4 py-3">
+        <li key={item.id} className="rounded-md border border-line bg-surface-2 px-4 py-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-base font-semibold text-ink">{item.knowledge_point}</p>
-            <Badge tone={item.status === "confirmed" ? "ok" : "warn"}>
+            <p className="text-base font-semibold text-fg">{item.knowledge_point}</p>
+            <Badge tone={item.status === "confirmed" ? "success" : "warning"} size="sm">
               {item.status === "confirmed" ? "已确认" : "待确认"}
             </Badge>
           </div>
-          <p className="mt-1 text-base text-slate-600">{item.suggestion}</p>
-          <p className="mt-1 text-xs text-slate-400">
+          <p className="mt-1 text-base text-muted">{item.suggestion}</p>
+          <p className="mt-1 text-sm text-subtle">
             确认人：{item.confirmed_by || "未填写"}
             {item.confirmed_at ? ` · ${item.confirmed_at.slice(0, 10)}` : ""}
           </p>
@@ -87,7 +89,7 @@ export function InterventionForm({
     submitting || !knowledgePoint.trim() || !suggestion.trim() || !confirmedBy.trim();
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       <Field label="针对的知识点" required>
         <TextInput
           list="class-weak-points"
@@ -118,7 +120,11 @@ export function InterventionForm({
         />
       </Field>
 
-      {error ? <p className="text-sm text-rose-600">{error}</p> : null}
+      {error ? (
+        <p role="alert" className="rounded-md border border-danger/25 bg-danger-soft px-3 py-2 text-base text-danger">
+          {error}
+        </p>
+      ) : null}
 
       <Button onClick={submit} loading={submitting} disabled={disabled}>
         确认并下发建议

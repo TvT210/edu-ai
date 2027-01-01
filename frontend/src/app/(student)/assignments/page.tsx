@@ -2,16 +2,26 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { ClipboardCheck, ClipboardList, Info } from "lucide-react";
+
 import { AssignmentForm } from "@/components/domain/grading/AssignmentForm";
 import { GradingDetailsPanel } from "@/components/domain/grading/GradingDetailsPanel";
 import { GradingResultPanel } from "@/components/domain/grading/GradingResultPanel";
 import { newIdempotencyKey } from "@/components/domain/grading/gradingMeta";
-import { PageShell } from "@/components/domain/shell/PageShell";
+import {
+  fetchAssignment,
+  fetchDetails,
+  fetchResult,
+  fetchTask,
+  submitAnswers,
+} from "@/components/domain/grading/gradingApi";
+import { AppShell } from "@/components/domain/shell/AppShell";
 import {
   Badge,
   Button,
   Card,
   CardSkeleton,
+  EmptyState,
   ErrorState,
   Field,
   Progress,
@@ -24,14 +34,6 @@ import type {
   GradingResultOut,
   GradingTaskOut,
 } from "@/lib/types";
-
-import {
-  fetchAssignment,
-  fetchDetails,
-  fetchResult,
-  fetchTask,
-  submitAnswers,
-} from "@/components/domain/grading/gradingApi";
 
 /**
  * mock 模式下的演示作业 ID。
@@ -51,6 +53,7 @@ export default function AssignmentsPage() {
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
+  const [submitErrorTone, setSubmitErrorTone] = useState<"danger" | "warning">("danger");
 
   const [task, setTask] = useState<GradingTaskOut | null>(null);
   const [result, setResult] = useState<GradingResultOut | null>(null);
@@ -71,6 +74,7 @@ export default function AssignmentsPage() {
     setResult(null);
     setDetails(null);
     setResultError("");
+    setSubmitError("");
     try {
       const loaded = await fetchAssignment(keyword);
       if (!loaded) {
@@ -113,6 +117,7 @@ export default function AssignmentsPage() {
     if (!assignment) return;
     setSubmitting(true);
     setSubmitError("");
+    setSubmitErrorTone("danger");
     try {
       const submission = await submitAnswers(
         assignment.id,
@@ -128,6 +133,7 @@ export default function AssignmentsPage() {
     } catch (err) {
       if (err instanceof ApiError && err.code === 30001) {
         setSubmitError("这次作答已经提交过了，没有重复判分");
+        setSubmitErrorTone("warning");
       } else {
         setSubmitError(err instanceof ApiError ? err.message : "提交没成功，请稍后再试");
       }
@@ -139,102 +145,102 @@ export default function AssignmentsPage() {
   const running = Boolean(task) && task?.status !== "done" && task?.status !== "failed";
 
   return (
-    <PageShell title="作业与批改" subtitle="提交作答，看清每一步是怎么判的" icon="📝">
-      <Card
-        title="选择作业"
-        extra={<Badge tone="muted">后端暂未提供作业列表接口</Badge>}
-      >
-        <div className="flex flex-wrap items-end gap-3">
-          <div className="min-w-56 flex-1">
-            <Field
-              label="作业 ID"
-              hint="真实后端目前只有单个作业查询接口，这里填老师给的作业 ID；mock 模式已预填演示作业。"
-            >
-              <TextInput
-                value={assignmentId}
-                placeholder="例如：assign-mock-001"
-                onChange={(event) => setAssignmentId(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") void loadAssignment(assignmentId);
-                }}
+    <AppShell
+      title="作业与批改"
+      subtitle="提交作答，看清每一步是怎么判的"
+      icon={<ClipboardCheck className="h-5 w-5" />}
+    >
+      <div className="grid gap-5">
+        <Card
+          title="选择作业"
+          description="页面不展示作业列表，需要填写老师给的作业 ID"
+          extra={<Badge tone="info">后端暂未提供作业列表接口</Badge>}
+        >
+          <div className="mb-4 flex items-start gap-2 rounded-md border border-info/25 bg-info-soft px-4 py-3">
+            <Info aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-info" />
+            <p className="text-sm text-fg/80">
+              真实后端目前只有单个作业查询接口（GET /assignments/&#123;id&#125;），没有作业列表接口，所以这里需要你填老师给的作业 ID；mock 模式已预填演示作业。
+            </p>
+          </div>
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="min-w-56 flex-1">
+              <Field label="作业 ID" hint="填老师给的作业 ID；mock 模式已预填演示作业。">
+                <TextInput
+                  value={assignmentId}
+                  placeholder="例如：assign-mock-001"
+                  onChange={(event) => setAssignmentId(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") void loadAssignment(assignmentId);
+                  }}
+                />
+              </Field>
+            </div>
+            <Button onClick={() => void loadAssignment(assignmentId)} loading={loading}>
+              打开作业
+            </Button>
+          </div>
+
+          {loadError ? (
+            <div className="mt-4">
+              <ErrorState
+                title="作业没打开"
+                message={loadError}
+                action={
+                  <Button size="sm" variant="soft" onClick={() => void loadAssignment(assignmentId)}>
+                    重试
+                  </Button>
+                }
               />
-            </Field>
-          </div>
-          <Button onClick={() => void loadAssignment(assignmentId)} loading={loading}>
-            打开作业
-          </Button>
-        </div>
+            </div>
+          ) : null}
+        </Card>
 
-        {loadError ? (
-          <div className="mt-4">
-            <ErrorState
-              title="作业没打开"
-              message={loadError}
-              action={
-                <Button size="sm" variant="soft" onClick={() => void loadAssignment(assignmentId)}>
-                  重试
-                </Button>
-              }
-            />
-          </div>
-        ) : null}
-      </Card>
-
-      {loading ? (
-        <div className="mt-5">
+        {loading ? (
           <CardSkeleton lines={5} />
-        </div>
-      ) : null}
+        ) : null}
 
-      {!loading && assignment ? (
-        <div className="mt-5">
+        {!loading && assignment ? (
           <AssignmentForm
             assignment={assignment}
             answers={answers}
             submitting={submitting}
             error={submitError}
+            errorTone={submitErrorTone}
             onChange={(itemNo, value) =>
               setAnswers((prev) => ({ ...prev, [String(itemNo)]: value }))
             }
             onSubmit={() => void handleSubmit()}
           />
-        </div>
-      ) : null}
+        ) : null}
 
-      {running ? (
-        <Card className="mt-5" title="正在批改">
-          <Progress value={task?.progress ?? 0} label="批改进度" />
-          <p className="mt-2 text-sm text-slate-500">客观题马上就好，主观题要等模型给参考分。</p>
-        </Card>
-      ) : null}
-
-      {resultError ? (
-        <div className="mt-5">
-          <ErrorState title="批改结果没加载出来" message={resultError} />
-        </div>
-      ) : null}
-
-      {result ? (
-        <div className="mt-5">
-          <GradingResultPanel result={result} />
-        </div>
-      ) : null}
-
-      {details ? (
-        <div className="mt-5">
-          <GradingDetailsPanel details={details} showHistory />
-        </div>
-      ) : null}
-
-      {!result && !running && !resultError && assignment ? (
-        <div className="mt-5">
-          <Card title="批改反馈">
-            <p className="text-base text-slate-500">
-              提交作答后，这里会显示总分、每道题的得分和依据，以及逐步的评分要点。
-            </p>
+        {running ? (
+          <Card
+            title="正在批改"
+            description="客观题马上就好，主观题要等模型给参考分。"
+            extra={<Badge tone="warning">批改中</Badge>}
+          >
+            <Progress value={task?.progress ?? 0} label="批改进度" />
           </Card>
-        </div>
-      ) : null}
-    </PageShell>
+        ) : null}
+
+        {resultError ? (
+          <ErrorState title="批改结果没加载出来" message={resultError} />
+        ) : null}
+
+        {result ? <GradingResultPanel result={result} /> : null}
+
+        {details ? <GradingDetailsPanel details={details} showHistory /> : null}
+
+        {!result && !running && !resultError && assignment ? (
+          <Card title="批改反馈">
+            <EmptyState
+              icon={<ClipboardList className="h-5 w-5" />}
+              title="还没有批改结果"
+              description="提交作答后，这里会显示总分、每道题的得分和依据，以及逐步的评分要点。"
+            />
+          </Card>
+        ) : null}
+      </div>
+    </AppShell>
   );
 }

@@ -13,6 +13,9 @@ import type {
   GradingDetailsOut,
   GradingResultOut,
   GradingTaskOut,
+  ImageGradingResultOut,
+  ImageGradingSummaryOut,
+  ImageGradingTaskOut,
   InterventionOut,
   MasteryOut,
   ProfileOut,
@@ -89,6 +92,8 @@ export const mockResult: GradingResultOut = {
   full_score: 14,
   degraded: false,
   degrade_reason: "",
+  ai_provider: "minimax",
+  ai_model: "MiniMax-M3.1-Flash",
   created_at: "2026-12-30T02:20:05Z",
   objective: [
     {
@@ -424,3 +429,87 @@ export const mockTutorTurn: TutorTurnOut = {
   encourage: "开口就是进步！",
   tts_tool_version: "tts@1.0.0",
 };
+
+/* ---------- 图片批改（契约 §3.1） ---------- */
+
+/**
+ * 图片批改的演示结果。
+ *
+ * 讲解按"老师讲题"的质感写：先给思路，再点易错点，最后提醒怎么改。
+ * 公式一律用 `$...$` 包起来，前端走 MathText 渲染。
+ */
+export const mockImageResult: ImageGradingResultOut = {
+  total_score: 6,
+  full_score: 10,
+  score_rate: 60,
+  questions: [
+    {
+      item_no: 1,
+      stem: "已知二次函数 $y = x^{2} - 4x + 3$，求它的对称轴与最小值。",
+      knowledge_point: "二次函数的图像与性质",
+      answer: "对称轴 $x = 2$，最小值 $-1$",
+      student_answer: "对称轴 $x = 2$，最小值 $-1$",
+      score: 5,
+      full_score: 5,
+      correct: true,
+      analysis:
+        "思路：这类题先配方，把一般式化成顶点式 $y = (x-2)^{2} - 1$，顶点和最小值就一眼看出来了。\n易错点：配方时 $b$ 取相反数容易漏掉，写成 $y = (x-2)^{2} + 1$ 就会把最小值符号写反。\n提醒：写完顶点坐标回头代回原式验算一遍，养成这个习惯。",
+      error_type: "",
+    },
+    {
+      item_no: 2,
+      stem: "计算：$\\frac{1}{2} + \\frac{1}{3} \\times \\frac{6}{5}$ 的值。",
+      knowledge_point: "有理数混合运算",
+      answer: "$\\frac{7}{10}$",
+      student_answer: "$\\frac{11}{15}$",
+      score: 1,
+      full_score: 5,
+      correct: false,
+      analysis:
+        "思路：先乘除后加减。$\\frac{1}{3} \\times \\frac{6}{5} = \\frac{2}{5}$，再和 $\\frac{1}{2}$ 通分相加，得 $\\frac{5}{10} + \\frac{4}{10} = \\frac{9}{10}$。\n易错点：你把 $\\frac{1}{2}$ 也一起乘了 $\\frac{6}{5}$，相当于把整个式子乘了一遍，分母自然就错了。\n提醒：动笔前先把运算顺序写在草稿纸上——先乘除、后加减，通分时先找最小公倍数再写分子。",
+      error_type: "计算失误",
+    },
+  ],
+  summary:
+    "第 1 题完全正确，说明你能用配方法处理二次函数的顶点问题。第 2 题在分数混合运算上丢了分，问题出在运算顺序没有定下来：先乘除、后加减这条规则，写在草稿纸上比记在脑子里可靠。下次做混合运算题，先列顺序再计算。",
+  suggestions: [
+    "把「有理数混合运算」的 5 道基础题重做一遍，每题开头先写运算顺序。",
+    "每天练 3 分钟分数通分，用小矩形面积法画一遍分母的最小公倍数。",
+    "把这次的错因抄进错题本，三天后重做一次，能讲出思路才算过关。",
+  ],
+  practice: [
+    {
+      title: "变式一：把 $y = x^{2} - 4x + 3$ 换成 $y = x^{2} - 6x + 8$，求对称轴与最小值。",
+      hint: "提示：还是配方，只是常数项变了；先用 $x = -\\frac{b}{2a}$ 求对称轴，再代回原式验算。",
+    },
+    {
+      title: "变式二：计算 $\\frac{2}{3} - \\frac{1}{4} \\times \\frac{2}{5}$。",
+      hint: "提示：先算 $\\frac{1}{4} \\times \\frac{2}{5}$，再和 $\\frac{2}{3}$ 相减。",
+    },
+  ],
+  degraded: false,
+  ai_provider: "minimax",
+  ai_model: "MiniMax-M4",
+  degrade_reason: "",
+  recognition_warning: "图片识别可能有误，请对照原图核对题目与你的作答。",
+};
+
+export const mockImageList: ImageGradingSummaryOut[] = [
+  {
+    id: "img-mock-001",
+    status: "done",
+    subject: "数学",
+    total_score: 6,
+    created_at: "2027-01-01T09:00:00Z",
+  },
+];
+
+/** mock 的轮询次数：第一次查还在处理，之后才给结果（让页面的等待态能跑出来）。 */
+const imagePollCount = new Map<string, number>();
+
+export function mockImageTask(id: string): ImageGradingTaskOut {
+  const seen = (imagePollCount.get(id) ?? 0) + 1;
+  imagePollCount.set(id, seen);
+  if (seen < 2) return { id, status: "processing", result: null };
+  return { id, status: "done", result: mockImageResult };
+}

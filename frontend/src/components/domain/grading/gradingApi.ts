@@ -123,6 +123,8 @@ export async function fetchResult(taskId: string): Promise<GradingResultOut | nu
     full_score: asNumber(raw.full_score),
     degraded: asBool(raw.degraded),
     degrade_reason: asText(raw.degrade_reason),
+    ai_provider: asText(raw.ai_provider),
+    ai_model: asText(raw.ai_model),
     objective: toArray(raw.objective).flatMap((item) => {
       if (!isRecord(item)) return [];
       return [

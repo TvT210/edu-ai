@@ -1,7 +1,16 @@
 "use client";
 
-import { Badge, Card, EmptyState } from "@/components/ui";
-import type { GradingDetailsOut } from "@/lib/types";
+import { FileSearch } from "lucide-react";
+
+import {
+  Accordion,
+  Badge,
+  Card,
+  DataTable,
+  EmptyState,
+  type Column,
+} from "@/components/ui";
+import type { GradingDetailOut, GradingDetailsOut } from "@/lib/types";
 
 import { detailSourceLabel } from "./gradingMeta";
 
@@ -25,7 +34,7 @@ export function GradingDetailsPanel({
     return (
       <Card title="逐步依据">
         <EmptyState
-          icon="🔍"
+          icon={<FileSearch className="h-5 w-5" />}
           title="还没有评分依据"
           description="判分完成后，这里会列出每个评分要点和对应的原文片段。"
         />
@@ -33,62 +42,75 @@ export function GradingDetailsPanel({
     );
   }
 
+  const columns: Column<GradingDetailOut>[] = [
+    {
+      key: "item_no",
+      title: "题号",
+      render: (item) => `第 ${item.item_no} 题`,
+    },
+    {
+      key: "point",
+      title: "评分要点",
+      render: (item) => (
+        <div className="min-w-40">
+          <p className="text-base text-fg">{item.point}</p>
+          <p className="mt-0.5 text-sm text-muted">
+            {item.score} / {item.full_score} 分
+          </p>
+        </div>
+      ),
+    },
+    {
+      key: "hit",
+      title: "命中",
+      render: (item) => (
+        <Badge tone={item.hit ? "success" : "neutral"}>{item.hit ? "命中" : "未命中"}</Badge>
+      ),
+    },
+    {
+      key: "evidence",
+      title: "原文片段",
+      render: (item) =>
+        item.evidence ? (
+          <span className="text-base text-fg">{item.evidence}</span>
+        ) : (
+          <span className="text-sm text-subtle">
+            没有找到对应的原文片段，这一要点按未命中处理。
+          </span>
+        ),
+    },
+    {
+      key: "source",
+      title: "来源",
+      render: (item) => {
+        const source = detailSourceLabel(item.source);
+        return <Badge tone={source.tone}>{source.label}</Badge>;
+      },
+    },
+    {
+      key: "rule",
+      title: "规则编号",
+      render: (item) => (item.rule_id ? `规则 ${item.rule_id}` : "—"),
+    },
+  ];
+
   return (
-    <Card title="逐步依据">
-      <ul className="space-y-3">
-        {rows.map((item, index) => {
-          const source = detailSourceLabel(item.source);
-          return (
-            <li
-              key={`${item.item_no}-${item.point}-${index}`}
-              className="rounded-card border border-surface-line bg-white px-4 py-3"
-            >
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-base font-semibold text-ink">第 {item.item_no} 题</span>
-                <Badge tone={item.hit ? "ok" : "muted"}>{item.hit ? "命中" : "未命中"}</Badge>
-                <Badge tone={source.tone}>{source.label}</Badge>
-                <Badge tone="muted">
-                  {item.score} / {item.full_score} 分
-                </Badge>
-                {item.rule_id ? <Badge tone="muted">规则 {item.rule_id}</Badge> : null}
-              </div>
-              <p className="mt-2 text-base text-ink">{item.point}</p>
-              {item.evidence ? (
-                <p className="mt-1 rounded-tile bg-surface px-3 py-2 text-sm text-slate-600">
-                  原文片段：{item.evidence}
-                </p>
-              ) : (
-                <p className="mt-1 text-sm text-slate-400">没有找到对应的原文片段，这一要点按未命中处理。</p>
-              )}
-            </li>
-          );
-        })}
-      </ul>
+    <Card
+      title="逐步依据"
+      description="每一条得分都能追溯到评分要点、原文片段与规则编号"
+      extra={<Badge>{rows.length} 条要点</Badge>}
+    >
+      <DataTable columns={columns} rows={rows} caption="评分要点明细" />
 
       {showHistory && history.length ? (
-        <details className="mt-4">
-          <summary className="cursor-pointer text-sm text-slate-500">
-            查看全部留痕（{history.length} 条）
-          </summary>
-          <ul className="mt-2 space-y-2">
-            {history.map((item, index) => {
-              const source = detailSourceLabel(item.source);
-              return (
-                <li
-                  key={`history-${item.item_no}-${index}`}
-                  className="rounded-tile border border-surface-line bg-white px-3 py-2 text-sm"
-                >
-                  <span className="text-ink">第 {item.item_no} 题</span>
-                  <span className="mx-2 text-slate-500">{source.label}</span>
-                  <span className="text-slate-500">{item.point}</span>
-                  <span className="ml-2 text-slate-400">
-                    {item.hit ? "命中" : "未命中"} · {item.score} 分
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-        </details>
+        <div className="mt-4">
+          <Accordion
+            title={`查看全部留痕（${history.length} 条）`}
+            extra={<Badge size="sm">{history.length}</Badge>}
+          >
+            <DataTable columns={columns} rows={history} dense empty="没有留痕记录" />
+          </Accordion>
+        </div>
       ) : null}
     </Card>
   );

@@ -1,4 +1,9 @@
 import type { Metadata } from "next";
+
+import { AppBackground } from "@/components/domain/shell/AppBackground";
+import { ToastProvider } from "@/components/ui";
+import { ThemeProvider, themeInitScript } from "@/lib/theme";
+
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -8,8 +13,19 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="zh-CN">
-      <body className="min-h-screen">{children}</body>
+    <html lang="zh-CN" suppressHydrationWarning>
+      <head>
+        {/* 首屏防闪烁：React 接管前先把主题写到 <html data-theme> */}
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+      </head>
+      <body className="min-h-screen">
+        <ThemeProvider>
+          <ToastProvider>
+            <AppBackground />
+            {children}
+          </ToastProvider>
+        </ThemeProvider>
+      </body>
     </html>
   );
 }

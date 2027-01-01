@@ -29,9 +29,9 @@ describe("掌握度口径", () => {
   });
 
   it("掌握度分档只做中性描述", () => {
-    expect(masteryTone(85)).toBe("green");
-    expect(masteryTone(65)).toBe("blue");
-    expect(masteryTone(30)).toBe("orange");
+    expect(masteryTone(85)).toBe("success");
+    expect(masteryTone(65)).toBe("primary");
+    expect(masteryTone(30)).toBe("warning");
     expect(masteryLevelText(85)).toContain("不错");
   });
 });

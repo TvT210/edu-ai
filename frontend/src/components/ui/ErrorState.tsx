@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 
+import { AlertTriangle } from "lucide-react";
+
 /**
  * 错误态：把"出了什么事"和"能做什么"分开说，别只丢一句红色文字。
  */
@@ -15,11 +17,16 @@ export function ErrorState({
   return (
     <div
       role="alert"
-      className="enter rounded-card border border-rose-200 bg-rose-50 px-5 py-4"
+      className="enter rounded-lg border border-danger/25 bg-danger-soft px-5 py-4"
     >
-      <p className="text-base font-semibold text-rose-700">{title}</p>
-      <p className="mt-1 text-base text-rose-600">{message}</p>
-      {action ? <div className="mt-3">{action}</div> : null}
+      <div className="flex items-start gap-3">
+        <AlertTriangle aria-hidden className="mt-0.5 h-5 w-5 shrink-0 text-danger" />
+        <div className="min-w-0">
+          <p className="text-base font-semibold text-danger">{title}</p>
+          <p className="mt-1 text-base text-fg/80">{message}</p>
+          {action ? <div className="mt-3">{action}</div> : null}
+        </div>
+      </div>
     </div>
   );
 }

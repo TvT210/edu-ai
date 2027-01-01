@@ -8,7 +8,7 @@ BASE = {
     "subject": "数学",
     "knowledge_point": "一元二次方程",
     "question_type": "single_choice",
-    "stem": "方程 x^2 - 3x + 2 = 0 的两根是（ ）",
+    "stem": "方程 $x^{2} - 3x + 2 = 0$ 的两根是（ ）",
     "options": [
         {"key": "A", "text": "1 和 2"},
         {"key": "B", "text": "1 和 3"},

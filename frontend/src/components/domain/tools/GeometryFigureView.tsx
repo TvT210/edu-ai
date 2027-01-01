@@ -14,7 +14,7 @@ import {
  * 几何示意图渲染（纯 SVG）。
  *
  * 服务端已经把图形算成了 points / edges / labels，这里只做投影绘制，
- * 不在前端做任何几何计算。
+ * 不在前端做任何几何计算。颜色走语义令牌 class，深浅主题都能看清。
  */
 export function GeometryFigureView({ spec }: { spec: GeometrySpecOut }) {
   const box = plotBox();
@@ -39,8 +39,7 @@ export function GeometryFigureView({ spec }: { spec: GeometrySpecOut }) {
         width={box.width}
         height={box.height}
         rx="12"
-        fill="#FBFCFF"
-        stroke="#E6ECF7"
+        className="fill-surface-2 stroke-line"
       />
 
       {/* 圆：服务端给的点已经按圆周顺序，连成闭合折线即可 */}
@@ -49,8 +48,8 @@ export function GeometryFigureView({ spec }: { spec: GeometrySpecOut }) {
           d={`${projected
             .map((point, index) => `${index === 0 ? "M" : "L"}${point.x.toFixed(2)},${point.y.toFixed(2)}`)
             .join(" ")} Z`}
-          fill="rgba(47,107,255,0.08)"
-          stroke="#2F6BFF"
+          className="fill-primary stroke-primary"
+          fillOpacity={0.1}
           strokeWidth="2.5"
           strokeLinejoin="round"
         />
@@ -69,7 +68,7 @@ export function GeometryFigureView({ spec }: { spec: GeometrySpecOut }) {
                 y1={from.y}
                 x2={to.x}
                 y2={to.y}
-                stroke="#2F6BFF"
+                className="stroke-primary"
                 strokeWidth="2.5"
                 strokeLinecap="round"
               />
@@ -85,8 +84,7 @@ export function GeometryFigureView({ spec }: { spec: GeometrySpecOut }) {
               cx={point.x}
               cy={point.y}
               r="5"
-              fill="#FFC53D"
-              stroke="#1B2440"
+              className="fill-warning stroke-fg"
               strokeWidth="1.2"
             />
           ))
@@ -101,8 +99,7 @@ export function GeometryFigureView({ spec }: { spec: GeometrySpecOut }) {
             x={point.x + 8}
             y={point.y - 8}
             fontSize="14"
-            fill="#1B2440"
-            stroke="#FFFFFF"
+            className="fill-fg stroke-surface"
             strokeWidth="3"
             paintOrder="stroke"
           >

@@ -1,8 +1,18 @@
 "use client";
 
-import { Badge } from "@/components/ui";
+import { Minus, Plus } from "lucide-react";
+
+import { Badge, Meter, TextInput } from "@/components/ui";
 import type { Blueprint, BlueprintItem, QuestionType } from "@/lib/types";
-import { DIFFICULTIES, QUESTION_TYPES, TYPE_LABEL } from "./labels";
+import {
+  DIFFICULTIES,
+  DIFFICULTY_TONE,
+  QUESTION_TYPES,
+  TYPE_LABEL,
+  TYPE_TONE,
+} from "./labels";
+
+const DIFFICULTY_METER_TONES = ["success", "warning", "danger"] as const;
 
 /**
  * 配比编辑器：题型配额 + 难度配比 + 知识点范围。
@@ -46,42 +56,50 @@ export function BlueprintEditor({
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       {/* 题型配额 */}
       <div>
-        <div className="mb-2 flex items-center justify-between">
-          <h3 className="text-base font-semibold">题型配额</h3>
-          <Badge tone="brand">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-base font-semibold text-fg">题型配额</h3>
+          <Badge tone="primary">
             共 {totalCount} 题 · 满分 {totalScore} 分
           </Badge>
         </div>
-        <div className="grid gap-2 sm:grid-cols-2">
-          {value.items.map((item) => (
+        <div className="grid gap-3 sm:grid-cols-2">
+          {value.items.map((item, index) => (
             <div
               key={item.question_type}
-              className="enter flex items-center gap-3 rounded-card border border-surface-line bg-surface px-4 py-3"
+              className="enter flex flex-wrap items-center gap-3 rounded-md border border-line bg-surface-2 p-3.5"
+              style={{ animationDelay: `${index * 50}ms` }}
             >
-              <span className="w-14 shrink-0 text-base">{TYPE_LABEL[item.question_type]}</span>
-              <div className="flex items-center gap-1">
+              <Badge size="sm" tone={TYPE_TONE[item.question_type]}>
+                {TYPE_LABEL[item.question_type]}
+              </Badge>
+              <div className="flex items-center gap-1.5">
                 <button
                   type="button"
                   aria-label={`减少${TYPE_LABEL[item.question_type]}题数`}
-                  onClick={() => updateItem(item.question_type, { count: Math.max(0, item.count - 1) })}
-                  className="tap h-8 w-8 rounded-pill border border-surface-line bg-white text-lg leading-none text-slate-500 hover:text-brand"
+                  onClick={() =>
+                    updateItem(item.question_type, { count: Math.max(0, item.count - 1) })
+                  }
+                  disabled={item.count <= 0}
+                  className="tap flex h-9 w-9 items-center justify-center rounded-pill border border-line bg-surface text-fg transition-colors hover:border-line-strong disabled:cursor-not-allowed disabled:opacity-45"
                 >
-                  −
+                  <Minus aria-hidden className="h-4 w-4" />
                 </button>
-                <span className="w-8 text-center text-lg font-semibold tabular-nums">{item.count}</span>
+                <span className="w-9 text-center text-lg font-semibold tabular-nums text-fg">
+                  {item.count}
+                </span>
                 <button
                   type="button"
                   aria-label={`增加${TYPE_LABEL[item.question_type]}题数`}
                   onClick={() => updateItem(item.question_type, { count: item.count + 1 })}
-                  className="tap h-8 w-8 rounded-pill bg-brand-soft text-lg leading-none text-brand hover:bg-brand/20"
+                  className="tap flex h-9 w-9 items-center justify-center rounded-pill bg-primary-soft text-primary transition-colors hover:brightness-95"
                 >
-                  ＋
+                  <Plus aria-hidden className="h-4 w-4" />
                 </button>
               </div>
-              <label className="ml-auto flex items-center gap-2 text-sm text-slate-500">
+              <label className="ml-auto flex items-center gap-2 text-base text-muted">
                 每题
                 <input
                   type="number"
@@ -92,28 +110,36 @@ export function BlueprintEditor({
                   onChange={(e) =>
                     updateItem(item.question_type, { score: Number(e.target.value) || 1 })
                   }
-                  className="w-16 rounded-pill border border-surface-line bg-white px-2 py-1 text-base tabular-nums"
+                  className="w-20 rounded-md border border-line bg-surface px-2 py-1.5 text-center text-base tabular-nums text-fg outline-none transition-colors focus:border-primary/60 focus:ring-2 focus:ring-primary/15"
                 />
                 分
               </label>
             </div>
           ))}
         </div>
-        <p className="mt-2 text-sm text-slate-500">
-          题型：{QUESTION_TYPES.map((t) => TYPE_LABEL[t]).join(" / ")}，把不需要的题型题数调成 0 即可。
+        <p className="mt-2.5 text-sm text-muted">
+          题型：{QUESTION_TYPES.map((t) => TYPE_LABEL[t]).join(" / ")}
+          ，把不需要的题型题数调成 0 即可。
         </p>
       </div>
 
       {/* 难度配比 */}
       <div>
-        <h3 className="mb-2 text-base font-semibold">难度配比</h3>
-        <div className="space-y-3">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-base font-semibold text-fg">难度配比</h3>
+          <span className="text-sm text-muted">按比例归一化，合计不必等于 100</span>
+        </div>
+        <div className="space-y-3.5">
           {DIFFICULTIES.map((difficulty) => {
             const raw = value.difficulty_ratio[difficulty] ?? 0;
             const percent = Math.round((raw / ratioSum) * 100);
             return (
               <div key={difficulty} className="flex items-center gap-3">
-                <span className="w-10 shrink-0 text-base">{difficulty}</span>
+                <span className="w-14 shrink-0">
+                  <Badge size="sm" tone={DIFFICULTY_TONE[difficulty] ?? "neutral"}>
+                    {difficulty}
+                  </Badge>
+                </span>
                 <input
                   type="range"
                   min={0}
@@ -122,26 +148,36 @@ export function BlueprintEditor({
                   value={raw}
                   aria-label={`${difficulty}占比`}
                   onChange={(e) => setRatio(difficulty, Number(e.target.value))}
-                  className="h-2 flex-1 cursor-pointer accent-brand"
+                  className="h-2 flex-1 cursor-pointer accent-primary"
                 />
-                <span className="w-12 text-right text-base font-semibold tabular-nums">{percent}%</span>
+                <span className="w-12 text-right text-base font-semibold tabular-nums text-fg">
+                  {percent}%
+                </span>
               </div>
             );
           })}
+        </div>
+        <div className="mt-3">
+          <Meter
+            segments={DIFFICULTIES.map((difficulty, index) => ({
+              label: difficulty,
+              value: value.difficulty_ratio[difficulty] ?? 0,
+              tone: DIFFICULTY_METER_TONES[index % DIFFICULTY_METER_TONES.length],
+            }))}
+          />
         </div>
       </div>
 
       {/* 知识点范围 */}
       <div>
-        <h3 className="mb-2 text-base font-semibold">知识点范围</h3>
-        <input
+        <h3 className="mb-2 text-base font-semibold text-fg">知识点范围</h3>
+        <TextInput
           type="text"
           defaultValue={value.knowledge_points.join("、")}
           placeholder="留空表示不限，例如：一元二次方程、二次函数"
           onBlur={(e) => setKnowledgePoints(e.target.value)}
-          className="w-full rounded-card border border-surface-line bg-white px-4 py-3 text-base"
         />
-        <p className="mt-2 text-sm text-slate-500">用顿号或逗号分隔；留空表示从全部知识点抽题。</p>
+        <p className="mt-2 text-sm text-muted">用顿号或逗号分隔；留空表示从全部知识点抽题。</p>
       </div>
     </div>
   );

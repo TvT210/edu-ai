@@ -2,21 +2,35 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import {
+  ClipboardList,
+  RefreshCw,
+  School,
+  ShieldCheck,
+  Users,
+} from "lucide-react";
+
 import { ErrorDistribution, type ErrorDimension } from "@/components/domain/analytics/ErrorDistribution";
 import {
   InterventionForm,
   InterventionList,
   type InterventionInput,
 } from "@/components/domain/analytics/InterventionPanel";
-import { errorMessage, isSampleInsufficient, sampleInsufficientText, toPercent } from "@/components/domain/analytics/masteryMeta";
+import {
+  errorMessage,
+  isSampleInsufficient,
+  sampleInsufficientText,
+  toPercent,
+} from "@/components/domain/analytics/masteryMeta";
 import { WeakPointsTable, type WeakPoint } from "@/components/domain/analytics/WeakPointsTable";
-import { PageShell } from "@/components/domain/shell/PageShell";
+import { AppShell } from "@/components/domain/shell/AppShell";
 import {
   Badge,
   Button,
   Card,
   CardSkeleton,
   ErrorState,
+  Field,
   ProgressRing,
   Select,
   StatCard,
@@ -119,22 +133,20 @@ export default function ClassesPage() {
   const weakPoints = mastery?.weak_points ?? [];
 
   return (
-    <PageShell
+    <AppShell
       title="班级看板"
       subtitle="面向任课教师，不做排名公示"
-      icon="🏫"
+      icon={<School className="h-5 w-5" />}
       actions={
         <div className="flex flex-wrap items-end gap-3">
-          <label className="flex flex-col gap-1 text-sm text-slate-500">
-            班级
+          <Field label="班级">
             <TextInput
               className="w-40"
               value={classId}
               onChange={(event) => setClassId(event.target.value)}
             />
-          </label>
-          <label className="flex flex-col gap-1 text-sm text-slate-500">
-            学科
+          </Field>
+          <Field label="学科">
             <Select
               className="w-32"
               value={subject}
@@ -146,19 +158,37 @@ export default function ClassesPage() {
                 </option>
               ))}
             </Select>
-          </label>
-          <Button variant="soft" onClick={() => void load(classId, subject)} loading={loading}>
+          </Field>
+          <Button
+            variant="secondary"
+            onClick={() => void load(classId, subject)}
+            loading={loading}
+            icon={<RefreshCw className="h-4 w-4" />}
+          >
             刷新
           </Button>
         </div>
       }
     >
-      <Card className="mb-5">
-        <p className="text-base text-slate-600">
-          本看板只给任课教师看，展示的是
-          <span className="font-medium text-ink">班级平均掌握度、薄弱知识点和错因分布</span>
-          ；不提供班级排名，也不展示学生个人分数列表。
-        </p>
+      <Card variant="highlight" className="mb-5">
+        <div className="flex items-start gap-3">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-primary-soft text-primary">
+            <ShieldCheck aria-hidden className="h-5 w-5" />
+          </span>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="text-base font-semibold text-fg">只看班级整体</p>
+              <Badge tone="primary" size="sm">
+                教师视角
+              </Badge>
+            </div>
+            <p className="mt-1 text-base text-muted">
+              本看板只给任课教师看，展示的是
+              <span className="font-medium text-fg">班级平均掌握度、薄弱知识点和错因分布</span>
+              ；不提供班级排名，也不展示学生个人分数列表。
+            </p>
+          </div>
+        </div>
       </Card>
 
       {loading ? (
@@ -168,11 +198,9 @@ export default function ClassesPage() {
         </div>
       ) : sampleInsufficient ? (
         <Card title="班级学情">
-          <div className="rounded-card border border-amber-200 bg-amber-50 px-5 py-4">
-            <p className="text-base font-semibold text-amber-700">样本不足，暂时算不出班级学情</p>
-            <p className="mt-1 text-base text-amber-700">
-              {sampleInsufficientText(subject)}
-            </p>
+          <div className="rounded-md border border-warning/25 bg-warning-soft px-5 py-4">
+            <p className="text-base font-semibold text-fg">样本不足，暂时算不出班级学情</p>
+            <p className="mt-1 text-base text-fg">{sampleInsufficientText(subject)}</p>
             <div className="mt-3">
               <Button size="sm" variant="soft" onClick={() => void load(classId, subject)}>
                 重新检查
@@ -192,35 +220,55 @@ export default function ClassesPage() {
         />
       ) : (
         <div className="space-y-5">
-          <Card title={`班级概览 · ${subject}`}>
+          <Card
+            title={`班级概览 · ${subject}`}
+            description="平均掌握度只做整体参考，不按学生排名"
+          >
             <div className="flex flex-wrap items-center gap-6">
               <ProgressRing
                 value={toPercent(mastery?.average_mastery ?? 0) ?? 0}
                 label="班级平均掌握度"
-                tone="blue"
+                tone="primary"
+                size={120}
               />
-              <div className="grid flex-1 grid-cols-2 gap-3">
-                <StatCard label="参与统计的学生" value={mastery?.student_count ?? 0} unit="人" tone="green" />
-                <StatCard label="错题总数" value={errors?.total ?? 0} unit="题" tone="orange" />
+              <div className="grid min-w-[16rem] flex-1 grid-cols-2 gap-3">
+                <StatCard
+                  label="参与统计的学生"
+                  value={mastery?.student_count ?? 0}
+                  unit="人"
+                  tone="info"
+                  icon={<Users className="h-4 w-4" />}
+                />
+                <StatCard
+                  label="错题总数"
+                  value={errors?.total ?? 0}
+                  unit="题"
+                  tone="warning"
+                  icon={<ClipboardList className="h-4 w-4" />}
+                />
               </div>
             </div>
           </Card>
 
-          <Card title="薄弱知识点 Top-N" extra={<Badge tone="warn">优先安排讲评</Badge>}>
+          <Card
+            title="薄弱知识点 Top-N"
+            description="按班级平均掌握度从低到高挑出，只到知识点粒度"
+            extra={<Badge tone="warning">优先安排讲评</Badge>}
+          >
             <WeakPointsTable weakPoints={weakPoints} />
           </Card>
 
-          <Card title="错因分布">
+          <Card title="错因分布" description="按错因维度统计，不展开到学生个人">
             <ErrorDistribution
               dimensions={errors?.dimensions ?? []}
               total={errors?.total ?? 0}
             />
           </Card>
 
-          <Card title="干预建议">
+          <Card title="干预建议" description="建议经教师确认后下发并留痕">
             <InterventionList items={interventions} />
-            <div className="mt-5 border-t border-surface-line pt-5">
-              <h3 className="mb-3 text-lg font-semibold">新建建议（写入即确认）</h3>
+            <div className="mt-5 border-t border-line pt-5">
+              <h3 className="mb-3 text-base font-semibold text-fg">新建建议（写入即确认）</h3>
               <InterventionForm
                 knowledgePoints={weakPoints.map((item) => item.knowledge_point)}
                 defaultConfirmedBy={session.name}
@@ -232,6 +280,6 @@ export default function ClassesPage() {
           </Card>
         </div>
       )}
-    </PageShell>
+    </AppShell>
   );
 }

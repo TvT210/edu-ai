@@ -162,14 +162,45 @@
 | `subjective` | 主观题：`reference_score`（参考分）、`score_range`（区间）、`pending_review`（**必须为 true**） |
 | `review` | 教师复核：修正分、评语、复核人、复核时间；**正式成绩以复核为准** |
 | `degraded` | 模型不可用时为 true，并说明降级原因 |
+| `ai_provider` / `ai_model` | 参考分出自哪个 provider 与模型（**留痕**，界面要写明"AI 判分 · 模型名"） |
+
+### 3.1 图片批改（拍照上传作业，2027-01-01 新增）
+
+> 形态参考作业帮 / 学而思：**拍照上传 → 识别题目与作答 → 判分打分 + 讲解解析 + 举一反三**。
+> 模型用多模态（MiniMax M4 实测：首轮合规、6.6s），参考分仍需教师复核。
+
+| 方法 | 路径 | 请求要点 | 响应要点 | 状态 |
+| --- | --- | --- | --- | --- |
+| POST | `/grading/images` | multipart：`image`（必填）、`subject`、`grade` | `{id, status}`（立刻返回，后台批改） | ✅ 已实现 |
+| GET | `/grading/images/{id}` | — | `{id, status, result}`（result 见下） | ✅ 已实现 |
+| GET | `/grading/images` | limit | 本人的图片批改列表 | ✅ 已实现 |
+
+**结果结构（`result`）**
+
+| 字段 | 说明 |
+| --- | --- |
+| `total_score` / `full_score` / `score_rate` | 总分、满分、得分率 |
+| `questions[]` | 每题：`item_no`/`stem`（题干）/`knowledge_point`/`answer`（标准答案）/`student_answer`（识别出的学生作答）/`score`/`full_score`/`correct`/`analysis`（**讲解**：解题思路 + 易错点）/`error_type`（错因，取值同 `grading-rules.json`） |
+| `summary` | 整体表现评语 |
+| `suggestions[]` | 下一步怎么练（可执行建议） |
+| `practice[]` | **举一反三**：同类变式题建议（`title`/`hint`） |
+| `degraded` / `ai_provider` / `ai_model` / `degrade_reason` | 是否降级、参考分出自哪个模型 |
+| `recognition_warning` | 图片识别可能不准的提醒（**必须展示**，让学生核对原图） |
+
+**约定**
+
+- 图片**只属于本人**：列表与详情都按 `student_id` 过滤，他人访问一律 404；
+- 图片本身**不入模型留痕**（`model_runs.input_snapshot` 里以 `[图片]` 占位），避免 base64 把库撑爆；
+- 识别不到题目时如实返回 `status=failed` 与原因，不编题；
+- 判分口径与文字批改一致：客观题按规则判分、主观题给参考分且**证据要来自图片识别出的作答原文**。
 
 ## 4. 组卷与题库域
 
 | 方法 | 路径 | 请求要点 | 响应要点 | 状态 |
 | --- | --- | --- | --- | --- |
 | GET/POST | `/questions` | 筛选（学科/状态/题型/知识点）或录入（题干、选项、答案、分值、难度、知识点） | 题库列表 | ✅ 已实现 |
-| GET | `/questions/{id}` | — | 题目详情（含解析、知识点、难度、审题状态） | ✅ 已实现 |
-| POST | `/questions/generate` | 知识点、难度、数量、题型、`provider` | `questions[]`（入库待审）与 `rejected[]`（自检未过，**不入库**） | ✅ 已实现 |
+| GET | `/questions/{id}` | — | 题目详情（含解析、知识点、难度、审题状态、**`figure` 配图**） | ✅ 已实现 |
+| POST | `/questions/generate` | 知识点、难度、数量、题型、`provider`、`with_figure`（是否配图）、`figure_mode`(auto\|coordinate\|geometry) | `questions[]`（入库待审）、`rejected[]`（自检未过，**不入库**）、`figure_rejected[]`（图没过校验，**去掉图但题目入库**） | ✅ 已实现 |
 | GET | `/questions/{id}/selfcheck` | — | 自检结果（答案自洽/查重/难度/分值） | ✅ 已实现 |
 | POST | `/questions/{id}/review` | `reviewer`、`conclusion`(pass\|reject)、`comment`、可选修改 | 题目 + 审题记录 | ✅ 已实现 |
 | POST | `/papers/compose` | `title`、`subject`、`blueprint`（题型配额、难度配比、知识点范围） | 试卷草稿（题号、分值） | ✅ 已实现 |
@@ -188,6 +219,28 @@
   （小题数下比例很难卡死），实际分布见 `difficulty_actual`，目标比例见 `difficulty_target`；
   同一题型内按知识点轮转取题，尽量覆盖不同知识点。
 - 导出格式当前支持 `docx`、`md`（`pdf` 需要外部转换器，暂不支持）；导出留痕写 `paper_exports`。
+  **当前限制**：导出件里 LaTeX 以源码形式保留（`md` 可读；`docx` 尚未转 Word 公式），
+  **配图暂不进导出件**（图只在 Web 端渲染），这两条已登记在缺陷表。
+
+**理科题目的 LaTeX 约定（2026-12-31 起）**
+
+- 理科（数学/物理/化学）题目的**题干、选项、答案、解析**里，数学表达式必须写成 LaTeX：
+  行内 `$...$`、独立成行 `$$...$$`；分数用 `\frac{a}{b}`，根号用 `\sqrt{x}`，
+  上下标用 `x^{2}`、`a_{1}`，函数名写 `\sin`、`\log`（斜体不写）。
+- 后端出题提示词已强制该口径，并有**确定性校验**：理科题出现"裸公式"（如 `x^2`、`1/2`、
+  `√2`、未包裹的字母+数字组合）时判不合格并说明原因；
+- 题目同时保留 `stem_plain`（去 LaTeX 的纯文本），用于检索、朗读与纯文本导出；
+- 前端用 KaTeX 渲染 `$...$`；**docx/md 导出保留 LaTeX 源码**（`md` 直接可读，
+  `docx` 里是 LaTeX 文本，尚未转 Word 公式——见缺陷登记）。
+
+**题目配图（figure）**
+
+- 题目可带一张图，字段 `figure`（结构见 `docs/structured/figure-spec.json`）：
+  坐标系 + 多条函数 + 点/线段/多边形/圆 + 标注，全部是**确定性计算**的结果；
+- 出题时模型可以给出图的意图（表达式、点坐标、几何描述），但**必须过确定性校验**
+  （表达式可解析、坐标在视窗内、答案与标注自洽）才允许带图；校验不过就**去掉图**
+  （题目照常入库），并在响应的 `figure_rejected[]` 里说明原因——宁可没图，也不要图与题不符；
+- 带图题目在组卷、预览、批改反馈与错题本里都要渲染出来。
 
 ## 5. 教学工具域
 
@@ -197,6 +250,8 @@
 | --- | --- | --- | --- | --- |
 | POST | `/tools/function-graph` | `expr`、`xmin`、`xmax`、`label`、`samples`、可选 `params`（可调参数：名字/值/区间/步长） | `graph_spec`（`points`/`zeros`/`key_points`/`axes`/`tool_version`）+ `params` + `evaluated_expr` | ✅ 已实现 |
 | POST | `/tools/geometry-figure` | `kind`（triangle/rectangle/circle/angle/line）+ 结构化参数 | `graph_spec`（`points`/`edges`/`labels`/`axes`） | ✅ 已实现 |
+| POST | `/tools/figure` | **统一图形规格**（见 `docs/structured/figure-spec.json`）：`kind`、`axes`、`functions[]`、`points[]`、`segments[]`、`polygons[]`、`circles[]`、`annotations[]`、`marks[]` | 算好的图：`functions[].points/zeros/key_points`、`intersections`、`ticks`、`tool_version` | ✅ 已实现 |
+| POST | `/tools/figure/from-text` | 题干文本、`subject`、`figure_mode`(auto\|coordinate\|geometry) | 推断出的图 spec（含 `degraded`/`reason`）；推不出来就返回 `code=10002` | ✅ 已实现 |
 | GET | `/tutor/voices` | — | 音色表：`voice_id`/`name`/`gender`/`speed`/`pitch`/`levels`/`description`；本人克隆音色带 `cloned=true`/`status` | ✅ 已实现 |
 | POST | `/tutor/voices/clone` | multipart：`sample`（声音样本）、`name`、`consent`（**必填为真**）、`consent_note`、`prompt_text`（样本转写文本，可选） | 克隆档案：`id`/`voice_id`/`status`(pending\|ready\|failed)/`sample_seconds`/`degraded`/`reason` | ✅ 已实现 |
 | GET | `/tutor/voices/{id}` | — | 克隆音色状态（仅本人可见） | ✅ 已实现 |
@@ -218,6 +273,13 @@
   与参数表 `params`，前端滑块拖动时只改参数值再取一次图。
 - **几何示意图**：前端只渲染不计算，服务端把图形算成 `points` / `edges` / `labels` / `axes`；
   不支持的图形返回 `code=10001`。
+- **复合图（`/tools/figure`）**：一张图里可以有坐标系、多条函数、点、线段、多边形、圆、
+  标注与直角标记；服务端负责采样、零点、关键点、**函数两两交点**与刻度建议，
+  前端只按算好的数据画 SVG。函数颜色用**语义色名**（`primary`/`accent`/…），
+  由前端映射到当前主题令牌——同一张图在四套配色下都协调。
+- **从题干推图（`/tools/figure/from-text`）**：先按确定性规则抽表达式与几何描述，
+  抽不到再问模型；模型给的结果**必须**再过一遍确定性校验才能返回，
+  失败则如实返回降级原因（`degraded=true`），不返回半成品图。
 
 **难度自适应（确定性规则，不交给模型拍板）**
 
@@ -289,6 +351,49 @@
 | GET | `/classes/{id}/errors` | 学科、归因维度 | 错因分布 | ✅ 已实现 |
 | POST | `/classes/{id}/interventions` | 建议、知识点、确认人 | 干预记录（写入即确认） | ✅ 已实现 |
 | GET | `/classes/{id}/interventions` | 状态 | 干预建议列表 | ✅ 已实现 |
+
+### 6.1 知识矩阵与学习计划（核心域，2026-12-31 新增）
+
+> 目标：把「做题情况 + 学习进度 + 考点/知识点 + 多标签题库」合成一张**个性化知识矩阵**，
+> 再由矩阵推出**预习 / 复习 / 习惯调整**三类计划。
+> 口径见 `docs/structured/knowledge-graph.json`（知识点体系、前置关系、归因规则、习惯规则）。
+
+| 方法 | 路径 | 请求要点 | 响应要点 | 状态 |
+| --- | --- | --- | --- | --- |
+| GET | `/knowledge/points` | `subject`、`stage` | 知识点列表：`id`/`name`/`dimension`/`prereq[]`/`aliases`/`importance` | ✅ 已实现 |
+| GET | `/knowledge/graph` | `subject` | 前置关系图：`nodes[]`（含掌握度、样本量、进度）、`edges[]`（前置 → 后继） | ✅ 已实现 |
+| GET | `/knowledge/class-matrix` | `class_id`、`subject` | 班级维度矩阵：覆盖率、平均掌握度、薄弱知识点、错因分布（**不含学生个人分数，不做排名**） | ✅ 已实现 |
+| GET | `/knowledge/matrix` | `student_id`、`subject`、`dimension` | 矩阵：`cells[]`（`point_id`/`mastery`/`samples`/`progress`/`level`/`tags`）、`summary`（覆盖率、薄弱点、优势） | ✅ 已实现 |
+| GET | `/knowledge/diagnoses` | `student_id`、`subject` | 归因：`items[]`（`point_id`/`level`/`causes[]`（`cause_point_id`/`reason`/`confidence`/`rule_id`）） | ✅ 已实现 |
+| POST | `/knowledge/plans` | `student_id`、`subject`、`kind`(preview\|review\|habit) | 计划：`items[]`（`type`/`title`/`reason`/`point_ids[]`/`actions[]`/`priority`/`due_hint`） | ✅ 已实现 |
+| GET | `/knowledge/plans` | `student_id`、`kind` | 已生成的计划列表 | ✅ 已实现 |
+
+**矩阵怎么算（确定性，可复算）**
+
+- **掌握度**沿用学情域口径（同一套公式，不另立一套）：时效衰减 × 难度系数，样本 < 5 不给数；
+- **进度** = 该知识点下**多标签题库**里已练题数 / 有效题数（题库侧的覆盖度，不是学生自己说的）；
+- **标签**来自题目的多标签（`question_tags`）：一个知识点带 `标签 = 关联知识点 + 题型 + 难度 + 错因维度`，
+  矩阵单元格里带 `tags[]`，供前端筛选与聚类；
+- **等级** `level`：`mastery ≥ 85` 熟练 / `≥ 60` 入门 / `> 0` 薄弱 / `null` 样本不足 / `0` 未开始。
+
+**归因怎么判（"做不动点题 → 坐标系没吃透"）**
+
+1. 先定位**失分知识点**（掌握度低且样本足）；
+2. 沿 `prereq` 边**向上回溯 2 层**，找同样薄弱的**前置知识点**；
+3. 用错因维度交叉验证：该维度命中 `diagnosis_rules` 的 `error_dimensions` 时，
+   对应 `suspect_points` 的优先级提升；
+4. 输出 `causes[]`：每个候选前置点给出 `reason`（人话解释）、`confidence`（样本量决定）、
+   `rule_id`（命中的归因规则编号）；
+5. **样本不足的前置点不下结论**（标 `confidence=low` 并提示"先补样本"），不硬编原因。
+
+**三类计划怎么排**
+
+- **预习**（`preview`）：面向还没开始或样本不足、但后面要学的知识点 → 给出它的**前置链**与
+  预计前置点数；用于"下节课要学 X，先把 Y、Z 补上"；
+- **复习**（`review`）：面向薄弱点与其归因出的前置缺口 → 按「前置优先、薄弱优先、遗忘加权」排序，
+  每条给出要复习的知识点与建议动作（重做哪类题、看哪种图）；
+- **习惯调整**（`habit`）：由**错因维度分布**驱动（不是知识点），命中 `habit_rules` 给出具体可执行建议，
+  例如"审题不清占比高 → 读题两遍并圈条件"。
 
 **掌握度算法（确定性，可复算，不调模型）**
 

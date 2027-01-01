@@ -22,6 +22,7 @@ BACKEND_DIR = Path(__file__).resolve().parents[2]
 REPO_ROOT = BACKEND_DIR.parent
 
 _ENV_PATTERN = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
+_UNEXPANDED_RE = re.compile(r"^\$\{[A-Za-z_][A-Za-z0-9_]*\}$")
 
 
 class ProviderConfig(BaseModel):
@@ -36,7 +37,23 @@ class ProviderConfig(BaseModel):
     temperature: float = 0.2
     max_tokens: int | None = None
     enabled: bool = True
+    #: 需要密钥才算就绪（云端 API 要 key；本地自建网关可以不要 key）
+    requires_key: bool = False
     options: dict[str, Any] = Field(default_factory=dict)
+
+    @property
+    def ready(self) -> bool:
+        """这个 Provider 现在能不能真用。"""
+
+        if not self.enabled:
+            return False
+        if self.protocol == "mock":
+            return True
+        if not (self.base_url and self.model):
+            return False
+        if self.requires_key and not self.api_key:
+            return False
+        return True
 
 
 class StorageConfig(BaseModel):
@@ -119,11 +136,25 @@ class AppConfig(BaseModel):
     quota: QuotaConfig = Field(default_factory=QuotaConfig)
 
     def provider(self, name: str | None = None) -> ProviderConfig | None:
-        target = name or self.default_provider
-        if not target:
+        """取一个**就绪**的 Provider。
+
+        - 指定了名字：那个 Provider 必须存在且就绪，否则返回 None（由调用方报错，
+          不静默换成别的模型——换了模型等于换了批改口径）；
+        - 没指定：先试 `default_provider`，它没就绪就退到第一个就绪的
+          （典型场景：云端 API 缺 key 时，本地 mock 顶上，批改自动降级成规则分）。
+        """
+
+        if name:
+            for p in self.providers:
+                if p.name == name and p.ready:
+                    return p
             return None
+        if self.default_provider:
+            for p in self.providers:
+                if p.name == self.default_provider and p.ready:
+                    return p
         for p in self.providers:
-            if p.name == target and p.enabled:
+            if p.ready:
                 return p
         return None
 
@@ -144,6 +175,26 @@ def _expand_env(value: Any) -> Any:
     return value
 
 
+def _blank_unexpanded(raw: Any) -> Any:
+    """环境变量没定义时 `${VAR}` 会原样留着——对密钥来说应视为"没配"。
+
+    否则会把字面量 `${MINIMAX_API_KEY}` 当成真 key 发出去，接口报的是 401，
+    排查时很难看出是"环境变量没设"而不是"key 写错了"。
+    """
+
+    if isinstance(raw, dict):
+        out: dict[str, Any] = {}
+        for key, value in raw.items():
+            if key == "api_key" and isinstance(value, str) and _UNEXPANDED_RE.match(value):
+                out[key] = None
+            else:
+                out[key] = _blank_unexpanded(value)
+        return out
+    if isinstance(raw, list):
+        return [_blank_unexpanded(item) for item in raw]
+    return raw
+
+
 def _resolve_path(raw: str) -> Path:
     path = Path(raw)
     if path.is_absolute():
@@ -161,7 +212,7 @@ def load_config(config_path: str | Path | None = None) -> AppConfig:
     if path.exists():
         loaded = yaml.safe_load(path.read_text(encoding="utf-8"))
         if isinstance(loaded, dict):
-            raw = _expand_env(loaded)
+            raw = _blank_unexpanded(_expand_env(loaded))
 
     cfg = AppConfig.model_validate(raw)
     if cfg.db_url.startswith("sqlite"):

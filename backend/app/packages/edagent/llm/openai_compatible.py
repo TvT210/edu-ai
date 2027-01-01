@@ -7,12 +7,13 @@
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import AsyncIterator
 from typing import Any
 
 import httpx
 
-from edagent.llm.base import Message, ProviderError
+from edagent.llm.base import Message, ProviderError, QuotaError
 
 
 class OpenAICompatibleProvider:
@@ -53,6 +54,7 @@ class OpenAICompatibleProvider:
         json_schema: dict | None,
         temperature: float | None,
         stream: bool,
+        response_format: str = "json_schema",
     ) -> dict[str, Any]:
         payload: dict[str, Any] = {
             "model": self.model,
@@ -63,10 +65,14 @@ class OpenAICompatibleProvider:
         if self.max_tokens:
             payload["max_tokens"] = self.max_tokens
         if json_schema:
-            payload["response_format"] = {
-                "type": "json_schema",
-                "json_schema": {"name": "response", "schema": json_schema, "strict": True},
-            }
+            if response_format == "json_schema":
+                payload["response_format"] = {
+                    "type": "json_schema",
+                    "json_schema": {"name": "response", "schema": json_schema, "strict": True},
+                }
+            else:
+                # 有些兼容实现不认 json_schema，退一步只要"输出 JSON 对象"
+                payload["response_format"] = {"type": "json_object"}
         payload.update(self.options)
         return payload
 
@@ -78,8 +84,14 @@ class OpenAICompatibleProvider:
                 resp.raise_for_status()
                 return resp.json()
         except httpx.HTTPStatusError as exc:
+            detail = exc.response.text[:200]
+            if exc.response.status_code == 429:
+                # 配额 / 限流：重试没有意义，直接抛 QuotaError 让上层快速失败
+                raise QuotaError(
+                    f"Provider[{self.name}] 额度不足（429）：{detail}"
+                ) from exc
             raise ProviderError(
-                f"Provider[{self.name}] 返回 {exc.response.status_code}：{exc.response.text[:200]}"
+                f"Provider[{self.name}] 返回 {exc.response.status_code}：{detail}"
             ) from exc
         except httpx.HTTPError as exc:
             raise ProviderError(f"Provider[{self.name}] 调用失败：{exc}") from exc
@@ -93,6 +105,20 @@ class OpenAICompatibleProvider:
         except (KeyError, IndexError, TypeError) as exc:
             raise ProviderError("Provider 返回结构不符合 OpenAI 协议") from exc
 
+    @staticmethod
+    def _strip_reasoning(text: str) -> str:
+        """去掉思考标签。
+
+        部分推理模型（MiniMax M2 系列）会把 `<think>…</think>` 直接放进 content，
+        不剥掉的话上层按 JSON 解析会直接失败。剥完仍是原文，不影响模型语义。
+        """
+
+        if "<think>" not in text and "</think>" not in text:
+            return text
+        cleaned = re.sub(r"<think>.*?</think>", "", text, flags=re.S)
+        cleaned = re.sub(r"<think>.*$", "", cleaned, flags=re.S)
+        return cleaned.strip()
+
     # ---------- 协议实现 ----------
     async def complete(
         self,
@@ -102,7 +128,21 @@ class OpenAICompatibleProvider:
         temperature: float | None = None,
     ) -> str:
         payload = self._payload(messages, json_schema=json_schema, temperature=temperature, stream=False)
-        return self._extract_text(await self._post(payload))
+        try:
+            data = await self._post(payload)
+        except ProviderError:
+            if not json_schema:
+                raise
+            # 服务端不认 json_schema 时退回 json_object 再试一次
+            payload = self._payload(
+                messages,
+                json_schema=json_schema,
+                temperature=temperature,
+                stream=False,
+                response_format="json_object",
+            )
+            data = await self._post(payload)
+        return self._strip_reasoning(self._extract_text(data))
 
     async def stream(
         self,

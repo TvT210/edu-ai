@@ -66,6 +66,10 @@ export type QuestionOut = {
   knowledge_point: string;
   question_type: QuestionType;
   stem: string;
+  /** 去 LaTeX 的纯文本题干（检索/朗读用） */
+  stem_plain?: string;
+  /** 配图规格（坐标系函数图 / 几何图，见 docs/structured/figure-spec.json） */
+  figure?: Record<string, unknown>;
   options: { key: string; text: string }[];
   answer: string;
   analysis: string;
@@ -202,6 +206,9 @@ export type GradingResultOut = {
   full_score: number;
   degraded: boolean;
   degrade_reason: string;
+  /** 参考分出自哪个 provider / 模型（留痕） */
+  ai_provider?: string;
+  ai_model?: string;
   objective: ObjectiveDetailOut[];
   subjective: SubjectiveDetailOut[];
   review: GradingReviewOut | null;
@@ -399,4 +406,68 @@ export type TutorTurnOut = {
   guard: string;
   encourage: string;
   tts_tool_version: string;
+};
+
+/* ---------- 图片批改（契约 §3.1） ---------- */
+
+/** 图片批改任务状态：queued → processing → done / failed。 */
+export type ImageGradingStatus = "queued" | "processing" | "done" | "failed";
+
+/** 识别出的一道题：题干、标准答案、学生作答、得分与讲解。 */
+export type ImageGradingQuestionOut = {
+  item_no: number;
+  stem: string;
+  knowledge_point: string;
+  answer: string;
+  student_answer: string;
+  score: number;
+  full_score: number;
+  correct: boolean;
+  /** 讲解：解题思路 + 易错点（自然段，可能带小标题） */
+  analysis: string;
+  /** 错因（取值同 grading-rules.json 的错因口径），答对时为空 */
+  error_type: string;
+};
+
+/** 举一反三：同类变式题建议。 */
+export type ImageGradingPracticeOut = {
+  title: string;
+  hint: string;
+};
+
+export type ImageGradingResultOut = {
+  total_score: number;
+  full_score: number;
+  /** 得分率，统一归一成百分数（0~100） */
+  score_rate: number;
+  questions: ImageGradingQuestionOut[];
+  /** 整体表现评语 */
+  summary: string;
+  /** 下一步怎么练（可执行建议） */
+  suggestions: string[];
+  /** 举一反三：同类变式题 */
+  practice: ImageGradingPracticeOut[];
+  /** 模型不可用时降级为规则分 */
+  degraded: boolean;
+  ai_provider: string;
+  ai_model: string;
+  degrade_reason: string;
+  /** 图片识别提醒（必须展示，让学生核对原图） */
+  recognition_warning: string;
+};
+
+/** 图片批改任务：POST 立刻返回，GET 轮询取进度与结果。 */
+export type ImageGradingTaskOut = {
+  id: string;
+  status: ImageGradingStatus;
+  result: ImageGradingResultOut | null;
+};
+
+/** 图片批改列表项。 */
+export type ImageGradingSummaryOut = {
+  id: string;
+  status: string;
+  subject: string;
+  total_score: number | null;
+  created_at: string;
 };

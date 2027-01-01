@@ -43,6 +43,22 @@ STEM_MIN_CHARS = 8
 OPTION_KEY_RE = re.compile(r"[^A-Za-z0-9]")
 
 
+def _latex_checks(stem: str, subject: str) -> list[str]:
+    """理科题目的 LaTeX 规范检查（公式裸写、括号不配对）。
+
+    口径在 `app/modules/exam/latex.py`：理科强制、文科不强制；"1/2 千克"这类
+    带中文量词的写法不当成问题（宁可漏报也别误伤）。
+    """
+
+    if not stem or not subject:
+        return []
+    try:
+        from app.modules.exam import latex  # 延迟导入：latex 模块独立可测
+    except ImportError:  # 模块还没就位时先不拦题
+        return []
+    return latex.validate_latex(stem, subject=subject)
+
+
 # ---------- 工具 ----------
 
 def export_dir() -> Path:
@@ -61,11 +77,20 @@ def parse_answer_keys(answer: str) -> list[str]:
     return [p.strip().upper() for p in parts if p.strip()]
 
 
-def validate_item(item: dict[str, Any], *, require_answer: bool = True) -> list[str]:
+def validate_item(
+    item: dict[str, Any],
+    *,
+    require_answer: bool = True,
+    subject: str = "",
+    check_latex: bool = True,
+) -> list[str]:
     """题目自检（确定性）：返回问题列表，空列表表示通过。
 
     require_answer=False 用于"从试卷切出来的草稿"——这类题原文里没有答案，
     可以先入库，但审题通过前必须补齐答案。
+
+    check_latex=False 同理用于**导入的原文草稿**：导入不改写原文（改了就失真），
+    LaTeX 规范在审题环节把关。
     """
 
     problems: list[str] = []
@@ -106,7 +131,68 @@ def validate_item(item: dict[str, Any], *, require_answer: bool = True) -> list[
     elif not answer and require_answer:
         problems.append("缺少答案")
 
+    problems.extend(_latex_checks(stem, subject or item.get("subject", "")) if check_latex else [])
+    # 解析里同样会出现公式，一并按同一口径检查（选项与答案是短标记，不查，避免误伤）
+    analysis = (item.get("analysis") or "").strip()
+    if analysis and check_latex:
+        problems.extend(
+            _latex_checks(analysis, subject or item.get("subject", ""))
+        )
+
     return problems
+
+
+def _figure_instruction(with_figure: bool, mode: str) -> str:
+    """配图要求（给模型的指令）。不配图时明确说"不要输出 figure"，省得白算。"""
+
+    if not with_figure:
+        return "本题不需要配图，不要输出 figure 字段。"
+    if mode == "coordinate":
+        return (
+            "本题请配平面直角坐标系图（kind=coordinate）：给出 axes 的 x/y 范围，"
+            "以及 functions（函数表达式）；必要时补充 points（标注点）。"
+        )
+    if mode == "geometry":
+        return (
+            "本题请配几何图（kind=geometry）：用 points / segments / polygons / circles "
+            "描述图中的几何对象，并给出必要的 annotations。"
+        )
+    return (
+        "如果配图确实有助于解题，请配图（平面直角坐标系函数图或几何图），"
+        "否则不要输出 figure 字段。"
+    )
+
+
+def _plain_stem(stem: str) -> str:
+    """去 LaTeX 的纯文本题干（检索、朗读、纯文本导出用）。"""
+
+    try:
+        from app.modules.exam import latex
+
+        return latex.strip_latex(stem)
+    except ImportError:
+        return stem
+
+
+def build_question_figure(figure: dict[str, Any] | None) -> tuple[dict[str, Any], list[str]]:
+    """把配图意图算成可渲染的图；不通过校验就**不带图**（宁可没图，不要图与题不符）。
+
+    返回 (算好的图, 问题列表)。问题列表非空表示图被丢掉。
+    """
+
+    if not figure:
+        return {}, []
+    try:
+        from app.modules.figure.engine import build_figure, validate_figure
+    except ImportError:  # 制图引擎还没就绪：如实说明，不静默吞掉
+        return {}, ["制图引擎不可用，本次不附图"]
+    problems = validate_figure(figure)
+    if problems:
+        return {}, problems
+    try:
+        return build_figure(figure), []
+    except Exception as exc:  # noqa: BLE001  图算不出来就当没有图
+        return {}, [f"配图计算失败：{exc}"]
 
 
 def allocate(count: int, ratios: dict[str, float]) -> dict[str, int]:
@@ -162,23 +248,35 @@ async def create_question(
     data = {
         "question_type": payload.question_type,
         "stem": payload.stem,
+        "analysis": payload.analysis,
         "options": [o.model_dump() for o in payload.options],
         "answer": payload.answer,
         "full_score": payload.full_score,
         "difficulty": payload.difficulty,
+        "subject": payload.subject,
     }
-    problems = validate_item(data, require_answer=not allow_missing_answer)
+    problems = validate_item(
+        data,
+        require_answer=not allow_missing_answer,
+        check_latex=not allow_missing_answer,
+    )
     if problems:
         raise AppError(
             ErrorCode.PARAM_MISSING, f"题目自检未通过：{'；'.join(problems)}", data={"problems": problems}
         )
 
+    figure, figure_problems = build_question_figure(payload.figure)
+    if figure_problems:
+        # 图算不出来就不带图，但要在结果里说清楚（不静默吞掉）
+        figure = {}
     question = Question(
         id=uuid.uuid4().hex,
         subject=payload.subject,
         knowledge_point=payload.knowledge_point,
         question_type=payload.question_type,
         stem=payload.stem.strip(),
+        stem_plain=_plain_stem(payload.stem),
+        figure=json.dumps(figure, ensure_ascii=False) if figure else "",
         options=json.dumps(data["options"], ensure_ascii=False),
         answer=payload.answer.strip(),
         analysis=payload.analysis,
@@ -229,12 +327,18 @@ def question_payload(question: Question) -> dict[str, Any]:
         options = json.loads(question.options) if question.options else []
     except json.JSONDecodeError:
         options = []
+    try:
+        figure = json.loads(question.figure) if question.figure else {}
+    except json.JSONDecodeError:
+        figure = {}
     return {
         "id": question.id,
         "subject": question.subject,
         "knowledge_point": question.knowledge_point,
         "question_type": question.question_type,
         "stem": question.stem,
+        "stem_plain": question.stem_plain or question.stem,
+        "figure": figure,
         "options": options,
         "answer": question.answer,
         "analysis": question.analysis,
@@ -258,6 +362,7 @@ async def generate_questions(
 
     template = await get_prompt(session, "questions.generate")
     orchestrator = make_orchestrator(session, user_id=req.created_by)
+    figure_instruction = _figure_instruction(req.with_figure, req.figure_mode)
     async with ai_call(
         session, task="questions.generate", target_type="question", user_id=req.created_by
     ):
@@ -272,6 +377,7 @@ async def generate_questions(
                         question_type=req.question_type,
                         difficulty=req.difficulty,
                         count=req.count,
+                        figure_instruction=figure_instruction,
                     ),
                 },
                 {
@@ -290,18 +396,28 @@ async def generate_questions(
 
     accepted: list[Question] = []
     rejected: list[dict[str, Any]] = []
+    figure_rejected: list[dict[str, Any]] = []
+
     for item in result.data.questions:
         data = item.model_dump()
-        problems = validate_item(data)
+        problems = validate_item(data, subject=req.subject)
         if problems:
             rejected.append({"stem": data.get("stem", "")[:80], "problems": problems})
             continue
+        figure, figure_problems = build_question_figure(
+            (data.get("figure") or {}) if req.with_figure else {}
+        )
+        if figure_problems:
+            # 图不过校验就不带图，但题目照常入库（题比图重要）
+            figure_rejected.append({"stem": data.get("stem", "")[:80], "problems": figure_problems})
         question = Question(
             id=uuid.uuid4().hex,
             subject=req.subject,
             knowledge_point=data.get("knowledge_point") or req.knowledge_point,
             question_type=data["question_type"],
             stem=data["stem"].strip(),
+            stem_plain=_plain_stem(data["stem"]),
+            figure=json.dumps(figure, ensure_ascii=False) if figure else "",
             options=json.dumps([o.model_dump() for o in data.get("options", [])], ensure_ascii=False),
             answer=data["answer"].strip(),
             analysis=data.get("analysis", ""),
@@ -321,6 +437,7 @@ async def generate_questions(
     return {
         "questions": [question_payload(q) for q in accepted],
         "rejected": rejected,
+        "figure_rejected": figure_rejected,
         "degraded": result.degraded,
         "provider": result.provider,
         "model": result.model,
@@ -743,3 +860,4 @@ async def export_paper(
         "download_url": f"/api/v1/exports/{path.name}",
         "include_answers": include_answers,
     }
+

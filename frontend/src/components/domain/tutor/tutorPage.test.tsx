@@ -163,7 +163,7 @@ describe("虚拟外教页", () => {
       ).toBe(true);
     });
 
-    fireEvent.change(screen.getByDisplayValue("入门（宽松）"), { target: { value: "gaokao" } });
+    fireEvent.click(screen.getByRole("button", { name: "高考" }));
     await vi.waitFor(() => {
       expect(
         postMock.mock.calls.some((call) => String(call[0]).endsWith("/level")),

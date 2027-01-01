@@ -1,0 +1,436 @@
+{
+  "version": "knowledge-graph@1.0.0",
+  "owner": "A（口径冻结，知识矩阵与计划都以此为准）",
+  "note": "知识点体系 + 前置关系 + 错因维度映射。归因引擎按这里的 prereq 边做「缺口回溯」：某题做不对时，先看它的前置知识点掌握度，定位真正的短板。id 一旦发布不再改（改名加别名）。",
+  "dimensions": ["代数", "函数", "几何", "数形结合", "运算", "统计", "证明与推理"],
+  "error_dimensions": {
+    "概念不清": "对定义、性质、图形含义理解不到位",
+    "公式记错": "公式、定理记错或用错条件",
+    "计算失误": "思路对但算错",
+    "审题不清": "漏条件、看错问法、答非所问",
+    "思路偏差": "没有思路或方向性误解",
+    "表达不规范": "过程书写、单位、符号不规范"
+  },
+  "points": [
+    {
+      "id": "math.arith.rational",
+      "name": "有理数运算",
+      "subject": "数学",
+      "stage": "初中",
+      "dimension": "运算",
+      "aliases": ["有理数", "加减乘除", "负数运算"],
+      "prereq": [],
+      "keywords": ["有理数", "倒数", "绝对值", "运算律"],
+      "misconceptions": ["负号分配漏项", "运算顺序错"]
+    },
+    {
+      "id": "math.alg.equation",
+      "name": "一元一次方程与不等式",
+      "subject": "数学",
+      "stage": "初中",
+      "dimension": "代数",
+      "aliases": ["一次方程", "解方程", "不等式"],
+      "prereq": ["math.arith.rational"],
+      "keywords": ["方程", "不等式", "解集"],
+      "misconceptions": ["移项不变号", "漏掉解"]
+    },
+    {
+      "id": "math.alg.linear",
+      "name": "整式与因式分解",
+      "subject": "数学",
+      "stage": "初中",
+      "dimension": "代数",
+      "aliases": ["整式", "因式分解", "提公因式", "公式法"],
+      "prereq": ["math.arith.rational"],
+      "keywords": ["整式", "因式分解", "平方差", "完全平方"],
+      "misconceptions": ["分解不彻底", "符号错"]
+    },
+    {
+      "id": "math.alg.quadratic",
+      "name": "一元二次方程",
+      "subject": "数学",
+      "stage": "初中",
+      "dimension": "代数",
+      "aliases": ["二次方程", "求根公式", "韦达定理", "判别式"],
+      "prereq": ["math.alg.linear", "math.alg.equation"],
+      "keywords": ["求根公式", "判别式", "韦达", "实数根"],
+      "misconceptions": ["求根公式符号错", "判别式漏判"]
+    },
+    {
+      "id": "math.alg.fraction",
+      "name": "分式与方程应用",
+      "subject": "数学",
+      "stage": "初中",
+      "dimension": "代数",
+      "aliases": ["分式", "分式方程"],
+      "prereq": ["math.alg.quadratic"],
+      "keywords": ["分式", "增根", "最简分式"],
+      "misconceptions": ["没验根", "通分错"]
+    },
+    {
+      "id": "math.coordinate.system",
+      "name": "平面直角坐标系",
+      "subject": "数学",
+      "stage": "初中",
+      "dimension": "几何",
+      "aliases": ["坐标系", "直角坐标系", "数轴与坐标", "象限"],
+      "prereq": ["math.arith.rational"],
+      "keywords": ["坐标系", "象限", "横坐标", "纵坐标", "点P"],
+      "misconceptions": ["象限符号记错", "坐标轴方向混淆", "单位长度不清"],
+      "importance": 1.0
+    },
+    {
+      "id": "math.coordinate.translate",
+      "name": "点的平移与坐标变化",
+      "subject": "数学",
+      "stage": "初中",
+      "dimension": "数形结合",
+      "aliases": ["平移", "坐标变化", "关于坐标轴对称"],
+      "prereq": ["math.coordinate.system"],
+      "keywords": ["平移", "对称", "坐标变化", "左加右减"],
+      "misconceptions": ["加减方向记反", "只改一个坐标"]
+    },
+    {
+      "id": "math.coordinate.ratio",
+      "name": "平面直角坐标系中的比例与线段",
+      "subject": "数学",
+      "stage": "初中",
+      "dimension": "数形结合",
+      "aliases": ["线段比例", "分点", "中点坐标"],
+      "prereq": ["math.coordinate.system"],
+      "keywords": ["线段", "中点", "比例", "定比分点"],
+      "misconceptions": ["比例方向错"]
+    },
+    {
+      "id": "math.geometry.triangle",
+      "name": "三角形与全等",
+      "subject": "数学",
+      "stage": "初中",
+      "dimension": "几何",
+      "aliases": ["三角形", "全等", "相似", "中位线", "角平分线"],
+      "prereq": ["math.arith.rational"],
+      "keywords": ["全等", "相似", "中位线", "角平分线", "勾股"],
+      "misconceptions": ["对应关系错", "辅助线不会加"]
+    },
+    {
+      "id": "math.geometry.quadrilateral",
+      "name": "四边形与特殊平行四边形",
+      "subject": "数学",
+      "stage": "初中",
+      "dimension": "几何",
+      "aliases": ["平行四边形", "矩形", "菱形", "正方形", "梯形"],
+      "prereq": ["math.geometry.triangle"],
+      "keywords": ["平行四边形", "矩形", "菱形", "对角线"],
+      "misconceptions": ["性质与判定混用"]
+    },
+    {
+      "id": "math.geometry.circle",
+      "name": "圆与圆周角",
+      "subject": "数学",
+      "stage": "初中",
+      "dimension": "几何",
+      "aliases": ["圆", "圆周角", "切线", "弧长"],
+      "prereq": ["math.geometry.triangle"],
+      "keywords": ["圆周角", "切线", "弦", "弧"],
+      "misconceptions": ["圆周角与圆心角混淆"]
+    },
+    {
+      "id": "math.geometry.dynamic",
+      "name": "几何动点与轨迹",
+      "subject": "数学",
+      "stage": "初中",
+      "dimension": "数形结合",
+      "aliases": ["动点问题", "轨迹问题", "几何运动"],
+      "prereq": ["math.geometry.triangle", "math.coordinate.system"],
+      "keywords": ["动点", "轨迹", "运动", "设动点"],
+      "misconceptions": ["不会把动点参数化", "时间与位置关系没理清"],
+      "importance": 0.9
+    },
+    {
+      "id": "math.func.concept",
+      "name": "函数的概念与表示",
+      "subject": "数学",
+      "stage": "初中",
+      "dimension": "函数",
+      "aliases": ["函数", "自变量", "定义域", "解析式", "列表法"],
+      "prereq": ["math.coordinate.system"],
+      "keywords": ["定义域", "自变量", "函数值", "对应"],
+      "misconceptions": ["定义域算错", "函数值代入错"]
+    },
+    {
+      "id": "math.func.linear",
+      "name": "一次函数与反比例函数",
+      "subject": "数学",
+      "stage": "初中",
+      "dimension": "函数",
+      "aliases": ["一次函数", "反比例函数", "正比例函数"],
+      "prereq": ["math.func.concept", "math.alg.equation"],
+      "keywords": ["一次函数", "反比例", "k的几何意义", "交点"],
+      "misconceptions": ["k的几何意义记反"]
+    },
+    {
+      "id": "math.func.graph",
+      "name": "函数图象与性质",
+      "subject": "数学",
+      "stage": "初中",
+      "dimension": "数形结合",
+      "aliases": ["函数图像", "增减性", "对称性", "顶点"],
+      "prereq": ["math.func.concept", "math.coordinate.system"],
+      "keywords": ["图象", "增减", "对称轴", "顶点", "最值"],
+      "misconceptions": ["增减性判断错", "顶点公式记错"]
+    },
+    {
+      "id": "math.func.quadratic",
+      "name": "二次函数",
+      "subject": "数学",
+      "stage": "初中",
+      "dimension": "函数",
+      "aliases": ["二次函数", "抛物线", "顶点式", "对称轴"],
+      "prereq": ["math.func.graph", "math.alg.quadratic"],
+      "keywords": ["抛物线", "顶点", "对称轴", "开口", "最值"],
+      "misconceptions": ["顶点坐标写错", "开口方向与a的符号关系记反"]
+    },
+    {
+      "id": "math.func.quadratic.transform",
+      "name": "二次函数的图象变换",
+      "subject": "数学",
+      "stage": "初中",
+      "dimension": "数形结合",
+      "aliases": ["平移", "伸缩", "图象变换"],
+      "prereq": ["math.func.quadratic", "math.coordinate.translate"],
+      "keywords": ["平移", "伸缩", "开口", "顶点移动"],
+      "misconceptions": ["平移方向记反", "伸缩与平移混一起"]
+    },
+    {
+      "id": "math.func.quadratic.moving_point",
+      "name": "二次函数与动点综合",
+      "subject": "数学",
+      "stage": "初中",
+      "dimension": "数形结合",
+      "aliases": ["二次函数动点题", "最值动点"],
+      "prereq": ["math.func.quadratic", "math.geometry.dynamic", "math.coordinate.system"],
+      "keywords": ["动点", "最值", "线段长", "面积", "抛物线"],
+      "misconceptions": ["不会设参数", "不会把动点坐标写成分段函数", "不讨论取值范围"],
+      "importance": 1.0
+    },
+    {
+      "id": "math.func.intersection",
+      "name": "函数交点与方程根",
+      "subject": "数学",
+      "stage": "初中",
+      "dimension": "数形结合",
+      "aliases": ["交点", "方程的根", "图象法"],
+      "prereq": ["math.func.graph", "math.alg.quadratic"],
+      "keywords": ["交点", "根", "图象与x轴"],
+      "misconceptions": ["交点个数判断错"]
+    },
+    {
+      "id": "math.func.angle",
+      "name": "反比例函数与k的几何意义",
+      "subject": "数学",
+      "stage": "初中",
+      "dimension": "函数",
+      "aliases": ["反比例函数k", "面积问题"],
+      "prereq": ["math.func.linear", "math.geometry.triangle"],
+      "keywords": ["反比例", "面积不变", "k的绝对值"],
+      "misconceptions": ["面积与k的关系记反"]
+    },
+    {
+      "id": "math.trig.basic",
+      "name": "锐角三角函数",
+      "subject": "数学",
+      "stage": "初中",
+      "dimension": "函数",
+      "aliases": ["三角函数", "sin", "cos", "tan", "特殊角"],
+      "prereq": ["math.geometry.triangle", "math.arith.rational"],
+      "keywords": ["sin", "cos", "tan", "30度", "45度", "60度"],
+      "misconceptions": ["特殊角记错", "象限符号错"]
+    },
+    {
+      "id": "math.trig.transform",
+      "name": "三角函数诱导公式与图象",
+      "subject": "数学",
+      "stage": "初中",
+      "dimension": "函数",
+      "aliases": ["诱导公式", "三角函数图象"],
+      "prereq": ["math.trig.basic"],
+      "keywords": ["诱导公式", "周期", "对称轴"],
+      "misconceptions": ["符号变化记错"]
+    },
+    {
+      "id": "math.stat.represent",
+      "name": "数据的收集与整理",
+      "subject": "数学",
+      "stage": "初中",
+      "dimension": "统计",
+      "aliases": ["统计", "频数", "条形图", "扇形图"],
+      "prereq": [],
+      "keywords": ["频数", "频数分布", "样本", "总体"],
+      "misconceptions": ["统计口径不一致"]
+    },
+    {
+      "id": "math.stat.average",
+      "name": "平均数、中位数与众数",
+      "subject": "数学",
+      "stage": "初中",
+      "dimension": "统计",
+      "aliases": ["平均数", "中位数", "众数", "加权平均"],
+      "prereq": ["math.stat.represent", "math.arith.rational"],
+      "keywords": ["平均数", "中位数", "众数", "加权"],
+      "misconceptions": ["加权平均权值搞错"]
+    },
+    {
+      "id": "math.stat.variance",
+      "name": "方差与数据的波动",
+      "subject": "数学",
+      "stage": "初中",
+      "dimension": "统计",
+      "aliases": ["方差", "标准差", "波动"],
+      "prereq": ["math.stat.average"],
+      "keywords": ["方差", "标准差", "稳定"],
+      "misconceptions": ["方差公式记错"]
+    },
+    {
+      "id": "math.proof.logic",
+      "name": "命题与证明",
+      "subject": "数学",
+      "stage": "初中",
+      "dimension": "证明与推理",
+      "aliases": ["命题", "证明", "反例", "充分必要"],
+      "prereq": ["math.geometry.triangle"],
+      "keywords": ["命题", "逆命题", "否命题", "反例", "证明"],
+      "misconceptions": ["否命题与逆命题混淆"]
+    },
+    {
+      "id": "math.proof.synthetic",
+      "name": "几何推理与辅助线",
+      "subject": "数学",
+      "stage": "初中",
+      "dimension": "证明与推理",
+      "aliases": ["辅助线", "全等证明", "相似证明"],
+      "prereq": ["math.proof.logic", "math.geometry.triangle"],
+      "keywords": ["辅助线", "证明", "全等", "相似", "中位线"],
+      "misconceptions": ["想不到辅助线", "条件用不上"],
+      "importance": 0.9
+    },
+    {
+      "id": "math.algo.number",
+      "name": "规律探索与数列",
+      "subject": "数学",
+      "stage": "初中",
+      "dimension": "代数",
+      "aliases": ["数列规律", "找规律"],
+      "prereq": ["math.arith.rational"],
+      "keywords": ["规律", "数列", "通项"],
+      "misconceptions": ["规律找错"]
+    },
+    {
+      "id": "math.func.practical",
+      "name": "函数实际应用",
+      "subject": "数学",
+      "stage": "初中",
+      "dimension": "函数",
+      "aliases": ["实际应用", "利润", "路程", "方案设计"],
+      "prereq": ["math.func.linear", "math.func.quadratic"],
+      "keywords": ["实际", "方案", "利润", "路程", "费用"],
+      "misconceptions": ["忽略定义域与实际意义"]
+    },
+    {
+      "id": "math.model.dynamic",
+      "name": "动点问题的建模思路",
+      "subject": "数学",
+      "stage": "初中",
+      "dimension": "数形结合",
+      "aliases": ["建模", "参数化", "运动与静止"],
+      "prereq": ["math.geometry.dynamic", "math.coordinate.ratio", "math.func.quadratic.moving_point"],
+      "keywords": ["建模", "参数", "设变量", "分段", "取值范围"],
+      "misconceptions": ["不设变量", "不写取值范围", "不会用分段函数"],
+      "importance": 1.0
+    }
+  ],
+  "diagnosis_rules": [
+    {
+      "id": "DR-001",
+      "name": "动点题的坐标系前置",
+      "when_point": "math.func.quadratic.moving_point",
+      "suspect_points": ["math.coordinate.system", "math.coordinate.ratio"],
+      "error_dimensions": ["概念不清", "审题不清", "思路偏差"],
+      "reason": "二次函数动点题要求能在坐标系里表示动点坐标、线段长度；坐标系理解或线段比例不牢时，设元与取值范围都会出错。",
+      "plan": "review"
+    },
+    {
+      "id": "DR-002",
+      "name": "二次函数基础不牢",
+      "when_point": "math.func.quadratic",
+      "suspect_points": ["math.func.graph", "math.alg.quadratic"],
+      "error_dimensions": ["公式记错", "计算失误"],
+      "reason": "顶点公式、判别式用错，多半是二次函数图象性质或一元二次方程没过关。",
+      "plan": "review"
+    },
+    {
+      "id": "DR-003",
+      "name": "动态思维缺口",
+      "when_point": "math.model.dynamic",
+      "suspect_points": ["math.geometry.dynamic", "math.func.quadratic.transform"],
+      "error_dimensions": ["思路偏差", "表达不规范"],
+      "reason": "把动点参数化、写出分段表达式并讨论取值范围，属于动态思维训练不足，需要专项练习而不是刷同类题。",
+      "plan": "preview"
+    },
+    {
+      "id": "DR-004",
+      "name": "几何辅助线缺口",
+      "when_point": "math.proof.synthetic",
+      "suspect_points": ["math.geometry.triangle", "math.proof.logic"],
+      "error_dimensions": ["思路偏差"],
+      "reason": "想不到辅助线是几何证明的典型前置缺口：全等/相似的判定条件没吃透。",
+      "plan": "review"
+    },
+    {
+      "id": "DR-005",
+      "name": "运算与代数基础",
+      "when_point": "math.alg.quadratic",
+      "suspect_points": ["math.alg.linear", "math.arith.rational"],
+      "error_dimensions": ["计算失误", "公式记错"],
+      "reason": "因式分解与运算律不熟会直接放大二次方程的出错率。",
+      "plan": "review"
+    }
+  ],
+  "habit_rules": [
+    {
+      "id": "HR-001",
+      "error_dimension": "计算失误",
+      "suggestion": "限时小步算：把每一步单独写一行，算完回代检验一次（连续两次同型题正确率低于 80% 时触发）",
+      "category": "运算习惯"
+    },
+    {
+      "id": "HR-002",
+      "error_dimension": "审题不清",
+      "suggestion": "读题两遍并圈条件：把「已知 / 所求 / 隐含条件」分三行写在草稿纸上，再动笔",
+      "category": "审题习惯"
+    },
+    {
+      "id": "HR-003",
+      "error_dimension": "思路偏差",
+      "suggestion": "画图优先：几何与函数题先画草图并标出已知量，再决定用代数还是几何",
+      "category": "解题策略"
+    },
+    {
+      "id": "HR-004",
+      "error_dimension": "公式记错",
+      "suggestion": "公式卡：把本专题 5 个核心公式抄在错题本首页，每错一次默写一遍",
+      "category": "记忆习惯"
+    },
+    {
+      "id": "HR-005",
+      "error_dimension": "表达不规范",
+      "suggestion": "步骤规范：过程分是给「写出来」的，关键步骤必须写出依据（公式、代入过程、结论）",
+      "category": "书写习惯"
+    },
+    {
+      "id": "HR-006",
+      "error_dimension": "概念不清",
+      "suggestion": "概念卡：把本专题 3 个核心概念的定义与反例各写一遍，确认能举出反例",
+      "category": "概念习惯"
+    }
+  ]
+}

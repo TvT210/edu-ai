@@ -23,6 +23,7 @@ import {
  *
  * 坐标映射规则：x 取 domain（采样区间），y 取服务端给的 axes.y，
  * 两者都线性映射到固定 viewBox 的可视区里，所以缩放窗口不会把图拉歪。
+ * 所有颜色走语义令牌 class（fill-* / stroke-*），深浅两套配色都跟着主题变。
  */
 export function FunctionGraphView({ spec }: { spec: GraphSpecOut }) {
   const box = plotBox();
@@ -50,8 +51,7 @@ export function FunctionGraphView({ spec }: { spec: GraphSpecOut }) {
         width={box.width}
         height={box.height}
         rx="12"
-        fill="#FBFCFF"
-        stroke="#E6ECF7"
+        className="fill-surface-2 stroke-line"
       />
 
       {/* 网格线 */}
@@ -62,7 +62,8 @@ export function FunctionGraphView({ spec }: { spec: GraphSpecOut }) {
           y1={box.top}
           x2={projectX(tick, xRange, box)}
           y2={box.top + box.height}
-          stroke="#EEF2FA"
+          className="stroke-line"
+          strokeOpacity={0.7}
         />
       ))}
       {yTicks.map((tick) => (
@@ -72,7 +73,8 @@ export function FunctionGraphView({ spec }: { spec: GraphSpecOut }) {
           y1={projectY(tick, yRange, box)}
           x2={box.left + box.width}
           y2={projectY(tick, yRange, box)}
-          stroke="#EEF2FA"
+          className="stroke-line"
+          strokeOpacity={0.7}
         />
       ))}
 
@@ -82,7 +84,7 @@ export function FunctionGraphView({ spec }: { spec: GraphSpecOut }) {
         y1={axisY}
         x2={box.left + box.width}
         y2={axisY}
-        stroke="#94A3B8"
+        className="stroke-line-strong"
         strokeWidth="1.5"
       />
       <line
@@ -90,7 +92,7 @@ export function FunctionGraphView({ spec }: { spec: GraphSpecOut }) {
         y1={box.top}
         x2={axisX}
         y2={box.top + box.height}
-        stroke="#94A3B8"
+        className="stroke-line-strong"
         strokeWidth="1.5"
       />
 
@@ -102,7 +104,7 @@ export function FunctionGraphView({ spec }: { spec: GraphSpecOut }) {
           y={box.top + box.height + 20}
           textAnchor="middle"
           fontSize="12"
-          fill="#64748B"
+          className="fill-muted"
         >
           {formatTick(tick)}
         </text>
@@ -114,7 +116,7 @@ export function FunctionGraphView({ spec }: { spec: GraphSpecOut }) {
           y={projectY(tick, yRange, box) + 4}
           textAnchor="end"
           fontSize="12"
-          fill="#64748B"
+          className="fill-muted"
         >
           {formatTick(tick)}
         </text>
@@ -125,7 +127,7 @@ export function FunctionGraphView({ spec }: { spec: GraphSpecOut }) {
         <path
           d={toPolyline(spec.points, axes, box)}
           fill="none"
-          stroke="#2F6BFF"
+          className="stroke-primary"
           strokeWidth="2.5"
           strokeLinejoin="round"
           strokeLinecap="round"
@@ -136,7 +138,7 @@ export function FunctionGraphView({ spec }: { spec: GraphSpecOut }) {
           y={box.top + box.height / 2}
           textAnchor="middle"
           fontSize="14"
-          fill="#94A3B8"
+          className="fill-muted"
         >
           本次没有返回曲线采样点
         </text>
@@ -145,7 +147,7 @@ export function FunctionGraphView({ spec }: { spec: GraphSpecOut }) {
       {/* 零点 */}
       {spec.zeros.map((zero, index) => {
         const point = projectPoint(zero, axes, box);
-        return <circle key={`zero-${index}`} cx={point.x} cy={point.y} r="4.5" fill="#FF5D8F" />;
+        return <circle key={`zero-${index}`} cx={point.x} cy={point.y} r="4.5" className="fill-accent" />;
       })}
 
       {/* 关键点：顶点 / 极值点用圆点标出，对称轴用虚线标出 */}
@@ -157,13 +159,18 @@ export function FunctionGraphView({ spec }: { spec: GraphSpecOut }) {
           const point = projectPoint([keyPoint.x as number, keyPoint.y as number], axes, box);
           return (
             <g key={`key-${index}`}>
-              <circle cx={point.x} cy={point.y} r="5" fill="#FFC53D" stroke="#1B2440" strokeWidth="1.2" />
+              <circle
+                cx={point.x}
+                cy={point.y}
+                r="5"
+                className="fill-warning stroke-fg"
+                strokeWidth="1.2"
+              />
               <text
                 x={point.x + 8}
                 y={point.y - 8}
                 fontSize="13"
-                fill="#1B2440"
-                stroke="#FFFFFF"
+                className="fill-fg stroke-surface"
                 strokeWidth="3"
                 paintOrder="stroke"
               >
@@ -182,7 +189,7 @@ export function FunctionGraphView({ spec }: { spec: GraphSpecOut }) {
                 y1={box.top}
                 x2={px}
                 y2={box.top + box.height}
-                stroke="#FF8A3D"
+                className="stroke-warning"
                 strokeWidth="1.5"
                 strokeDasharray="6 5"
               />
@@ -190,8 +197,7 @@ export function FunctionGraphView({ spec }: { spec: GraphSpecOut }) {
                 x={px + 6}
                 y={box.top + 14}
                 fontSize="13"
-                fill="#B45309"
-                stroke="#FFFFFF"
+                className="fill-warning stroke-surface"
                 strokeWidth="3"
                 paintOrder="stroke"
               >
@@ -210,7 +216,7 @@ export function FunctionGraphView({ spec }: { spec: GraphSpecOut }) {
                 y1={py}
                 x2={box.left + box.width}
                 y2={py}
-                stroke="#FF8A3D"
+                className="stroke-warning"
                 strokeWidth="1.5"
                 strokeDasharray="6 5"
               />
@@ -218,8 +224,7 @@ export function FunctionGraphView({ spec }: { spec: GraphSpecOut }) {
                 x={box.left + 6}
                 y={py - 6}
                 fontSize="13"
-                fill="#B45309"
-                stroke="#FFFFFF"
+                className="fill-warning stroke-surface"
                 strokeWidth="3"
                 paintOrder="stroke"
               >
@@ -241,8 +246,7 @@ export function FunctionGraphView({ spec }: { spec: GraphSpecOut }) {
             x={point.x}
             y={point.y - 6}
             fontSize="13"
-            fill="#1B2440"
-            stroke="#FFFFFF"
+            className="fill-fg stroke-surface"
             strokeWidth="3"
             paintOrder="stroke"
           >

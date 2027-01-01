@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { Compass, LineChart, Plus, Shapes, X } from "lucide-react";
+
 import { FunctionGraphView } from "@/components/domain/tools/FunctionGraphView";
 import { GeometryFigureView } from "@/components/domain/tools/GeometryFigureView";
 import { ParamSliders } from "@/components/domain/tools/ParamSliders";
@@ -9,15 +11,17 @@ import {
   buildGraphRequest,
   withParamValue,
 } from "@/components/domain/tools/graphMath";
-import { PageShell } from "@/components/domain/shell/PageShell";
+import { AppShell } from "@/components/domain/shell/AppShell";
 import {
   Badge,
   Button,
   Card,
   CardSkeleton,
+  Chip,
+  EmptyState,
   ErrorState,
   Field,
-  Select,
+  Segmented,
   TextInput,
 } from "@/components/ui";
 import { api } from "@/lib/api";
@@ -33,6 +37,12 @@ const PRESETS: { label: string; expr: string }[] = [
 ];
 
 type GeoKind = "triangle" | "circle" | "angle";
+
+const GEO_OPTIONS: { value: GeoKind; label: string }[] = [
+  { value: "triangle", label: "三角形" },
+  { value: "circle", label: "圆" },
+  { value: "angle", label: "角" },
+];
 
 /**
  * 函数图 / 可动函数图 / 几何示意图。
@@ -185,20 +195,39 @@ export default function FunctionGraphPage() {
   };
 
   return (
-    <PageShell
+    <AppShell
       title="函数图与几何示意图"
       subtitle="拖动参数，图像立刻跟着变"
-      icon="📐"
+      icon={<Compass className="h-5 w-5" />}
     >
-      <Card title="函数表达式">
-        <div className="space-y-3">
-          <Field label="表达式" required hint="支持 x**2、sin(x)、1/x 这类写法；可以带参数，例如 a*x**2 + b*x + c">
+      <Card title="函数表达式" description="输入表达式，或点一个预设示例">
+        <div className="space-y-4">
+          <Field
+            label="表达式"
+            required
+            hint="支持 x**2、sin(x)、1/x 这类写法；可以带参数，例如 a*x**2 + b*x + c"
+          >
             <TextInput
               value={expr}
               onChange={(event) => setExpr(event.target.value)}
               placeholder={DEFAULT_EXPR}
             />
           </Field>
+
+          <div>
+            <p className="mb-2 text-sm text-muted">预设示例</p>
+            <div className="flex flex-wrap gap-2">
+              {PRESETS.map((preset) => (
+                <Chip
+                  key={preset.label}
+                  active={expr === preset.expr}
+                  onClick={() => setExpr(preset.expr)}
+                >
+                  {preset.label}
+                </Chip>
+              ))}
+            </div>
+          </div>
 
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="x 最小值">
@@ -217,20 +246,7 @@ export default function FunctionGraphPage() {
             </Field>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {PRESETS.map((preset) => (
-              <button
-                key={preset.label}
-                type="button"
-                onClick={() => setExpr(preset.expr)}
-                className="rounded-pill border border-surface-line bg-white px-3 py-1.5 text-sm text-slate-600 hover:bg-brand-soft hover:text-brand"
-              >
-                {preset.label}
-              </button>
-            ))}
-          </div>
-
-          <Button onClick={draw} loading={graphLoading}>
+          <Button onClick={draw} loading={graphLoading} icon={<LineChart className="h-4 w-4" />}>
             画图
           </Button>
         </div>
@@ -239,13 +255,10 @@ export default function FunctionGraphPage() {
       <Card
         className="mt-5"
         title="可动参数"
-        extra={params.length ? <Badge tone="brand">{params.length} 个参数</Badge> : null}
+        description="参数名要出现在表达式里（例如写 a*x**2 + b*x + c，就加 a、b、c）"
+        extra={params.length ? <Badge tone="primary">{params.length} 个参数</Badge> : null}
       >
-        <p className="text-sm text-slate-500">
-          参数名要出现在表达式里（例如表达式写 a*x**2 + b*x + c，就加 a、b、c）。
-        </p>
-
-        <div className="mt-3 grid gap-3 sm:grid-cols-4">
+        <div className="grid gap-3 sm:grid-cols-4">
           <Field label="参数名">
             <TextInput value={paramName} onChange={(event) => setParamName(event.target.value)} />
           </Field>
@@ -272,19 +285,18 @@ export default function FunctionGraphPage() {
           </Field>
         </div>
 
-        <div className="mt-3 flex flex-wrap items-center gap-3">
-          <Button variant="soft" onClick={addParam}>
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          <Button variant="soft" onClick={addParam} icon={<Plus className="h-4 w-4" />}>
             添加参数
           </Button>
           {params.map((param) => (
-            <button
+            <Chip
               key={param.name}
-              type="button"
               onClick={() => removeParam(param.name)}
-              className="rounded-pill border border-surface-line bg-white px-3 py-1 text-sm text-slate-500 hover:bg-rose-50 hover:text-rose-600"
+              icon={<X className="h-3.5 w-3.5" />}
             >
-              {param.name} ×
-            </button>
+              {param.name}
+            </Chip>
           ))}
         </div>
 
@@ -292,10 +304,25 @@ export default function FunctionGraphPage() {
           <div className="mt-5">
             <ParamSliders params={params} onChange={(name, value) => onParamChange(name, value)} />
           </div>
-        ) : null}
+        ) : (
+          <p className="mt-4 text-base text-muted">
+            还没有可动参数；在上面的表单里填一个参数名，点「添加参数」就能拖动它。
+          </p>
+        )}
       </Card>
 
-      <Card className="mt-5" title="图像">
+      <Card
+        className="mt-5"
+        title="函数图像"
+        description="曲线采样和关键点由服务端计算，前端只负责按坐标映射画出来"
+        extra={
+          graphLoading && spec ? (
+            <Badge tone="info" size="sm">
+              更新中
+            </Badge>
+          ) : null
+        }
+      >
         {graphLoading && !spec ? (
           <CardSkeleton lines={4} />
         ) : graphError ? (
@@ -311,160 +338,180 @@ export default function FunctionGraphPage() {
         ) : spec ? (
           <>
             <FunctionGraphView spec={spec} />
-            <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-slate-500">
-              <span>
-                原式：<span className="font-medium text-ink">{spec.expr}</span>
-              </span>
-              {spec.evaluated_expr && spec.evaluated_expr !== spec.expr ? (
-                <span>
-                  代入后：<span className="font-medium text-ink">{spec.evaluated_expr}</span>
-                </span>
-              ) : null}
+            <div className="mt-4 grid gap-2 rounded-md border border-line bg-surface-2 px-4 py-3 sm:grid-cols-2">
+              <p className="text-base text-muted">
+                原式：<span className="font-medium text-fg">{spec.expr}</span>
+              </p>
+              <p className="text-base text-muted">
+                代入后：
+                <span className="font-medium text-fg">{spec.evaluated_expr ?? spec.expr}</span>
+              </p>
             </div>
-            <div className="mt-2 flex flex-wrap gap-3 text-xs text-slate-400">
-              <span className="inline-flex items-center gap-1">
-                <span className="inline-block h-1 w-4 rounded-pill bg-brand" />曲线
+            <div className="mt-3 flex flex-wrap items-center gap-4 text-sm text-muted">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="inline-block h-1 w-5 rounded-pill bg-primary" />
+                曲线
               </span>
-              <span className="inline-flex items-center gap-1">
-                <span className="inline-block h-2 w-2 rounded-full bg-tone-pink" />零点
+              <span className="inline-flex items-center gap-1.5">
+                <span className="inline-block h-2.5 w-2.5 rounded-full bg-accent" />
+                零点
               </span>
-              <span className="inline-flex items-center gap-1">
-                <span className="inline-block h-2 w-2 rounded-full bg-tone-yellow" />关键点
+              <span className="inline-flex items-center gap-1.5">
+                <span className="inline-block h-2.5 w-2.5 rounded-full bg-warning" />
+                关键点
               </span>
             </div>
           </>
         ) : (
-          <CardSkeleton lines={3} />
+          <EmptyState
+            icon={<LineChart className="h-5 w-5" />}
+            title="还没有图像"
+            description="输入表达式后点「画图」，图像会显示在这里。"
+          />
         )}
       </Card>
 
-      <Card className="mt-5" title="几何示意图">
-        <div className="grid gap-3 sm:grid-cols-3">
-          <Field label="图形">
-            <Select value={geoKind} onChange={(event) => setGeoKind(event.target.value as GeoKind)}>
-              <option value="triangle">三角形</option>
-              <option value="circle">圆</option>
-              <option value="angle">角</option>
-            </Select>
-          </Field>
+      <Card className="mt-5" title="几何示意图" description="填好顶点或半径，由服务端生成图形数据">
+        <div className="space-y-4">
+          <div>
+            <p className="mb-2 text-sm text-muted">图形</p>
+            <Segmented value={geoKind} onChange={setGeoKind} options={GEO_OPTIONS} />
+          </div>
 
-          {geoKind === "triangle"
-            ? geoTriangle.map((point, index) => (
-                <div key={point.label} className="grid grid-cols-2 gap-2">
-                  <Field label={`点 ${point.label} 的 x`}>
-                    <TextInput
-                      type="number"
-                      value={point.x}
-                      onChange={(event) =>
-                        setGeoTriangle((prev) =>
-                          prev.map((item, i) =>
-                            i === index ? { ...item, x: event.target.value } : item,
-                          ),
-                        )
-                      }
-                    />
-                  </Field>
-                  <Field label={`点 ${point.label} 的 y`}>
-                    <TextInput
-                      type="number"
-                      value={point.y}
-                      onChange={(event) =>
-                        setGeoTriangle((prev) =>
-                          prev.map((item, i) =>
-                            i === index ? { ...item, y: event.target.value } : item,
-                          ),
-                        )
-                      }
-                    />
-                  </Field>
-                </div>
-              ))
-            : null}
+          <div className="grid gap-3 sm:grid-cols-3">
+            {geoKind === "triangle"
+              ? geoTriangle.map((point, index) => (
+                  <div
+                    key={point.label}
+                    className="rounded-md border border-line bg-surface-2 p-3"
+                  >
+                    <div className="grid grid-cols-2 gap-2">
+                      <Field label={`点 ${point.label} 的 x`}>
+                        <TextInput
+                          type="number"
+                          value={point.x}
+                          onChange={(event) =>
+                            setGeoTriangle((prev) =>
+                              prev.map((item, i) =>
+                                i === index ? { ...item, x: event.target.value } : item,
+                              ),
+                            )
+                          }
+                        />
+                      </Field>
+                      <Field label={`点 ${point.label} 的 y`}>
+                        <TextInput
+                          type="number"
+                          value={point.y}
+                          onChange={(event) =>
+                            setGeoTriangle((prev) =>
+                              prev.map((item, i) =>
+                                i === index ? { ...item, y: event.target.value } : item,
+                              ),
+                            )
+                          }
+                        />
+                      </Field>
+                    </div>
+                  </div>
+                ))
+              : null}
 
-          {geoKind === "circle" ? (
-            <>
-              <Field label="圆心 x">
-                <TextInput
-                  type="number"
-                  value={geoCircle.x}
-                  onChange={(event) => setGeoCircle((prev) => ({ ...prev, x: event.target.value }))}
-                />
-              </Field>
-              <Field label="圆心 y">
-                <TextInput
-                  type="number"
-                  value={geoCircle.y}
-                  onChange={(event) => setGeoCircle((prev) => ({ ...prev, y: event.target.value }))}
-                />
-              </Field>
-              <Field label="半径">
-                <TextInput
-                  type="number"
-                  value={geoCircle.r}
-                  onChange={(event) => setGeoCircle((prev) => ({ ...prev, r: event.target.value }))}
-                />
-              </Field>
-            </>
-          ) : null}
+            {geoKind === "circle" ? (
+              <>
+                <Field label="圆心 x">
+                  <TextInput
+                    type="number"
+                    value={geoCircle.x}
+                    onChange={(event) => setGeoCircle((prev) => ({ ...prev, x: event.target.value }))}
+                  />
+                </Field>
+                <Field label="圆心 y">
+                  <TextInput
+                    type="number"
+                    value={geoCircle.y}
+                    onChange={(event) => setGeoCircle((prev) => ({ ...prev, y: event.target.value }))}
+                  />
+                </Field>
+                <Field label="半径">
+                  <TextInput
+                    type="number"
+                    value={geoCircle.r}
+                    onChange={(event) => setGeoCircle((prev) => ({ ...prev, r: event.target.value }))}
+                  />
+                </Field>
+              </>
+            ) : null}
 
-          {geoKind === "angle" ? (
-            <>
-              <Field label="顶点 x">
-                <TextInput
-                  type="number"
-                  value={geoAngle.x}
-                  onChange={(event) => setGeoAngle((prev) => ({ ...prev, x: event.target.value }))}
-                />
-              </Field>
-              <Field label="顶点 y">
-                <TextInput
-                  type="number"
-                  value={geoAngle.y}
-                  onChange={(event) => setGeoAngle((prev) => ({ ...prev, y: event.target.value }))}
-                />
-              </Field>
-              <Field label="角度（度）">
-                <TextInput
-                  type="number"
-                  value={geoAngle.deg}
-                  onChange={(event) => setGeoAngle((prev) => ({ ...prev, deg: event.target.value }))}
-                />
-              </Field>
-              <Field label="边长">
-                <TextInput
-                  type="number"
-                  value={geoAngle.length}
-                  onChange={(event) => setGeoAngle((prev) => ({ ...prev, length: event.target.value }))}
-                />
-              </Field>
-            </>
-          ) : null}
-        </div>
+            {geoKind === "angle" ? (
+              <>
+                <Field label="顶点 x">
+                  <TextInput
+                    type="number"
+                    value={geoAngle.x}
+                    onChange={(event) => setGeoAngle((prev) => ({ ...prev, x: event.target.value }))}
+                  />
+                </Field>
+                <Field label="顶点 y">
+                  <TextInput
+                    type="number"
+                    value={geoAngle.y}
+                    onChange={(event) => setGeoAngle((prev) => ({ ...prev, y: event.target.value }))}
+                  />
+                </Field>
+                <Field label="角度（度）">
+                  <TextInput
+                    type="number"
+                    value={geoAngle.deg}
+                    onChange={(event) => setGeoAngle((prev) => ({ ...prev, deg: event.target.value }))}
+                  />
+                </Field>
+                <Field label="边长">
+                  <TextInput
+                    type="number"
+                    value={geoAngle.length}
+                    onChange={(event) => setGeoAngle((prev) => ({ ...prev, length: event.target.value }))}
+                  />
+                </Field>
+              </>
+            ) : null}
+          </div>
 
-        <div className="mt-4">
-          <Button onClick={() => void drawGeometry()} loading={geoLoading}>
-            画示意图
-          </Button>
-        </div>
+          <div>
+            <Button
+              onClick={() => void drawGeometry()}
+              loading={geoLoading}
+              icon={<Shapes className="h-4 w-4" />}
+            >
+              画示意图
+            </Button>
+          </div>
 
-        <div className="mt-4">
-          {geoLoading && !geoSpec ? (
-            <CardSkeleton lines={3} />
-          ) : geoError ? (
-            <ErrorState
-              title="示意图没画出来"
-              message={geoError instanceof Error ? geoError.message : "参数可能不合法，检查一下再试。"}
-              action={
-                <Button size="sm" variant="soft" onClick={() => void drawGeometry()}>
-                  重试
-                </Button>
-              }
-            />
-          ) : geoSpec ? (
-            <GeometryFigureView spec={geoSpec} />
-          ) : null}
+          <div>
+            {geoLoading && !geoSpec ? (
+              <CardSkeleton lines={3} />
+            ) : geoError ? (
+              <ErrorState
+                title="示意图没画出来"
+                message={geoError instanceof Error ? geoError.message : "参数可能不合法，检查一下再试。"}
+                action={
+                  <Button size="sm" variant="soft" onClick={() => void drawGeometry()}>
+                    重试
+                  </Button>
+                }
+              />
+            ) : geoSpec ? (
+              <GeometryFigureView spec={geoSpec} />
+            ) : (
+              <EmptyState
+                icon={<Shapes className="h-5 w-5" />}
+                title="还没有画示意图"
+                description="填好顶点、圆心或角度后点「画示意图」就能看到图形。"
+              />
+            )}
+          </div>
         </div>
       </Card>
-    </PageShell>
+    </AppShell>
   );
 }

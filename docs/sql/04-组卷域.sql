@@ -8,6 +8,8 @@ CREATE TABLE IF NOT EXISTS questions (
     knowledge_point VARCHAR(128) NOT NULL DEFAULT '',
     question_type  VARCHAR(32)  NOT NULL DEFAULT 'single_choice',  -- single_choice | multi_choice | fill_blank | numeric | expression | subjective
     stem           TEXT         NOT NULL DEFAULT '',
+    stem_plain     TEXT         NOT NULL DEFAULT '',                  -- 去 LaTeX 的纯文本题干（检索/朗读用）
+    figure         TEXT         NOT NULL DEFAULT '',                  -- JSON 配图规格（见 docs/structured/figure-spec.json）
     options        TEXT         NOT NULL DEFAULT '',                  -- JSON 数组 [{"key","text"}]
     answer         TEXT         NOT NULL DEFAULT '',
     analysis       TEXT         NOT NULL DEFAULT '',

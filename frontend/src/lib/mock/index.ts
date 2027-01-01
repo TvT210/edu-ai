@@ -9,6 +9,12 @@
 
 import { blocks, classMastery, health, materials, searchHits, tools } from "./seed";
 import { mockCompose, mockQuestions } from "./papers";
+import {
+  mockDiagnoses,
+  mockKnowledgeMatrix,
+  mockKnowledgePoints,
+  mockPlans,
+} from "./knowledge";
 import { findZeros, parabolaVertex, sampleCurve, substituteParams } from "./graph";
 import {
   mockAssignment,
@@ -16,6 +22,8 @@ import {
   mockClassMastery,
   mockDetails,
   mockErrorBook,
+  mockImageList,
+  mockImageTask,
   mockInterventions,
   mockLevels,
   mockMastery,
@@ -56,6 +64,12 @@ export function mockGet(path: string): MockResult {
     if (base.endsWith("/details")) return { found: true, data: mockDetails };
     return { found: true, data: mockTask };
   }
+  // 图片批改：/images 是列表，/images/{id} 是单个任务
+  if (base.startsWith("/api/v1/grading/images")) {
+    const id = base.slice("/api/v1/grading/images".length).replace(/^\//, "");
+    if (id) return { found: true, data: mockImageTask(id) };
+    return { found: true, data: mockImageList };
+  }
   if (base.startsWith("/api/v1/assignments")) return { found: true, data: mockAssignment };
 
   // 学情域
@@ -88,6 +102,66 @@ export function mockGet(path: string): MockResult {
   if (base.startsWith("/api/v1/tutor/levels")) return { found: true, data: mockLevels };
   if (base.startsWith("/api/v1/tutor/sessions")) return { found: true, data: mockTutorSession };
 
+  // 知识矩阵域
+  if (base.startsWith("/api/v1/knowledge/points")) {
+    return { found: true, data: mockKnowledgePoints };
+  }
+  if (base.startsWith("/api/v1/knowledge/graph")) {
+    return {
+      found: true,
+      data: {
+        nodes: mockKnowledgeMatrix.cells.map((cell) => ({
+          id: cell.point_id,
+          name: cell.name,
+          dimension: cell.dimension,
+          mastery: cell.mastery,
+          samples: cell.samples,
+          progress: cell.progress,
+          level: cell.level,
+        })),
+        edges: mockKnowledgePoints
+          .flatMap((point) => point.prereq.map((prereq) => ({ from: prereq, to: point.id })))
+          .map((edge) => ({ from: edge.from, to: edge.to })),
+      },
+    };
+  }
+  if (base.startsWith("/api/v1/knowledge/class-matrix")) {
+    return {
+      found: true,
+      data: {
+        class_id: "class-01",
+        subject: "数学",
+        student_count: 42,
+        average_mastery: 61,
+        coverage: 0.56,
+        weak_points: mockKnowledgeMatrix.cells
+          .filter((cell) => cell.level === "weak")
+          .map((cell) => ({
+            knowledge_point: cell.name,
+            mastery: cell.mastery ?? 0,
+            samples: cell.samples,
+          })),
+        error_dimensions: [
+          { dimension: "审题不清", count: 34 },
+          { dimension: "计算失误", count: 28 },
+          { dimension: "公式记错", count: 19 },
+          { dimension: "思路偏差", count: 11 },
+        ],
+      },
+    };
+  }
+  if (base.startsWith("/api/v1/knowledge/matrix")) {
+    return { found: true, data: mockKnowledgeMatrix };
+  }
+  if (base.startsWith("/api/v1/knowledge/diagnoses")) {
+    return { found: true, data: mockDiagnoses };
+  }
+  if (base.startsWith("/api/v1/knowledge/plans")) {
+    const kind = params.get("kind") ?? "review";
+    const plan = mockPlans[kind as keyof typeof mockPlans] ?? mockPlans.review;
+    return { found: true, data: plan };
+  }
+
   if (base.startsWith("/api/v1/questions")) {
     // 组卷页：题库列表（默认只看已审题）
     const status = params.get("status");
@@ -99,6 +173,12 @@ export function mockGet(path: string): MockResult {
 
 export function mockPost(path: string, body?: unknown): MockResult {
   const [base] = path.split("?");
+
+  if (base.includes("/knowledge/plans")) {
+    const kind = ((body as { kind?: string })?.kind ?? "review") as keyof typeof mockPlans;
+    const plan = mockPlans[kind] ?? mockPlans.review;
+    return { found: true, data: { ...plan, kind } };
+  }
 
   if (base.includes("/papers/compose")) {
     const payload = (body ?? {}) as { title?: string; subject?: string; blueprint?: Blueprint };
@@ -173,6 +253,10 @@ export function mockPost(path: string, body?: unknown): MockResult {
   }
 
   // 批改域
+  if (base.includes("/grading/images")) {
+    // multipart 上传：立刻返回任务 id，后台批改（与契约 §3.1 一致）
+    return { found: true, data: { id: "img-mock-001", status: "queued" } };
+  }
   if (base.includes("/submissions")) {
     return {
       found: true,

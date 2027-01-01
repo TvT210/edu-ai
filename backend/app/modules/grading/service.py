@@ -237,12 +237,15 @@ async def run_grading(
         )
 
     # 主观题：走 AI 参考分；模型不可用则降级为规则分
+    ai_provider = ""
+    ai_model = ""
     if subjective_items:
-        scored, is_degraded, reason = await _score_subjective(
+        scored, is_degraded, reason, provider_info = await _score_subjective(
             session, assignment, subjective_items, student_id
         )
         degraded = degraded or is_degraded
         degrade_reason = degrade_reason or reason
+        ai_provider, ai_model = provider_info
         for entry in scored:
             total += entry["reference_score"]
             details.extend(
@@ -263,6 +266,8 @@ async def run_grading(
     result.total_score = round(total, 2)
     result.degraded = 1 if degraded else 0
     result.degrade_reason = degrade_reason
+    result.ai_provider = ai_provider
+    result.ai_model = ai_model
 
     task.status = "done"
     task.progress = 100
@@ -333,10 +338,10 @@ async def _score_subjective(
     assignment: Assignment,
     items: list[dict[str, Any]],
     student_id: str,
-) -> tuple[list[dict[str, Any]], bool, str]:
+) -> tuple[list[dict[str, Any]], bool, str, tuple[str, str]]:
     """对主观题给参考分。
 
-    返回 (逐题结果, 是否降级, 降级原因)。
+    返回 (逐题结果, 是否降级, 降级原因, (provider, 模型名))。
     模型不可用时走 `grader.grade_subjective_by_rule` 的降级规则分。
     """
 
@@ -346,6 +351,8 @@ async def _score_subjective(
     results: list[dict[str, Any]] = []
     degraded = False
     degrade_reason = ""
+    ai_provider = ""
+    ai_model = ""
 
     for item in items:
         points = item["points"]
@@ -394,6 +401,8 @@ async def _score_subjective(
                         ),
                     )
                 model_points = run.data.points
+                ai_provider = run.provider or ai_provider
+                ai_model = run.model or ai_model
                 if len(model_points) != len(points):
                     # 模型没按要点逐条给 → 当作不可用，走降级规则分
                     item_degraded = True
@@ -415,7 +424,9 @@ async def _score_subjective(
                         evidence = ""
                     scored_points.append(
                         {
-                            "point": point["point"],
+                            # 要点原文一律取自题目（模型回写的 point 只作兜底），
+                            # 这样"依据"永远指向题目本身，不受模型措辞影响
+                            "point": point["point"] or (matched.point if matched else ""),
                             "hit": hit,
                             "evidence": verbatim,
                             "score": score,
@@ -461,14 +472,23 @@ async def _score_subjective(
         degraded = degraded or item_degraded
         degrade_reason = degrade_reason or reason
 
-    return results, degraded, degrade_reason
+    # 参考分出自哪个 provider / 模型（留痕，界面上要写明）
+    provider_info = (ai_provider, ai_model)
+
+    return results, degraded, degrade_reason, provider_info
 
 
 class _SubjectivePoint(BaseModel):
-    point: str
-    hit: bool
-    evidence: str
-    score: float
+    """模型对单条要点的判断。
+
+    `point` 允许缺省：要点原文以**题目**为准，模型只回答"命中没有、证据是哪句、给几分"，
+    输出更短、更不容易跑偏（推理型模型常自作主张改写要点）。
+    """
+
+    point: str = ""
+    hit: bool = False
+    evidence: str = ""
+    score: float = 0.0
 
 
 class _SubjectiveModel(BaseModel):
@@ -768,6 +788,8 @@ def result_payload(
         "full_score": result.full_score,
         "degraded": bool(result.degraded),
         "degrade_reason": result.degrade_reason,
+        "ai_provider": result.ai_provider,
+        "ai_model": result.ai_model,
         "objective": objective,
         "subjective": subjective,
         "review": (

@@ -12,7 +12,7 @@ import type {
   SubjectiveDetailOut,
 } from "@/lib/types";
 
-export type Tone = "brand" | "ok" | "warn" | "err" | "muted";
+export type Tone = "neutral" | "primary" | "accent" | "success" | "warning" | "danger" | "info";
 
 /** 题型中文名。 */
 export function questionTypeLabel(type: string): string {
@@ -52,9 +52,9 @@ export function answerKind(type: string): "choice" | "multi" | "text" | "number"
 
 /** 客观题对错标签。 */
 export function objectiveVerdict(item: ObjectiveDetailOut): { label: string; tone: Tone } {
-  if (item.correct) return { label: "答对", tone: "ok" };
-  if (item.score > 0) return { label: "部分得分", tone: "warn" };
-  return { label: "答错", tone: "err" };
+  if (item.correct) return { label: "答对", tone: "success" };
+  if (item.score > 0) return { label: "部分得分", tone: "warning" };
+  return { label: "答错", tone: "danger" };
 }
 
 /**
@@ -68,9 +68,9 @@ export function subjectiveVerdict(item: SubjectiveDetailOut): {
   tone: Tone;
   pending: boolean;
 } {
-  if (item.pending_review) return { label: "待复核", tone: "warn", pending: true };
-  if (item.review) return { label: "已复核", tone: "ok", pending: false };
-  return { label: "待复核", tone: "warn", pending: true };
+  if (item.pending_review) return { label: "待复核", tone: "warning", pending: true };
+  if (item.review) return { label: "已复核", tone: "success", pending: false };
+  return { label: "待复核", tone: "warning", pending: true };
 }
 
 /** 分数区间文案（如 3.5 ~ 6.5 分）。 */
@@ -82,13 +82,13 @@ export function scoreRangeLabel(range: [number, number]): string {
 export function detailSourceLabel(source: GradingDetailOut["source"]): { label: string; tone: Tone } {
   switch (source) {
     case "rule":
-      return { label: "规则判分", tone: "brand" };
+      return { label: "规则判分", tone: "primary" };
     case "ai":
-      return { label: "模型参考分", tone: "warn" };
+      return { label: "模型参考分", tone: "warning" };
     case "teacher":
-      return { label: "教师复核", tone: "ok" };
+      return { label: "教师复核", tone: "success" };
     default:
-      return { label: "其他依据", tone: "muted" };
+      return { label: "其他依据", tone: "neutral" };
   }
 }
 
@@ -111,13 +111,13 @@ export function degradedNotice(
 
 /** 错题订正状态。 */
 export const ERROR_STATUS: Record<string, { label: string; tone: Tone }> = {
-  待订正: { label: "待订正", tone: "err" },
-  订正中: { label: "订正中", tone: "warn" },
-  已订正: { label: "已订正", tone: "ok" },
+  待订正: { label: "待订正", tone: "danger" },
+  订正中: { label: "订正中", tone: "warning" },
+  已订正: { label: "已订正", tone: "success" },
 };
 
 export function errorStatusMeta(status: string): { label: string; tone: Tone } {
-  return ERROR_STATUS[status] ?? { label: status || "未知", tone: "muted" };
+  return ERROR_STATUS[status] ?? { label: status || "未知", tone: "neutral" };
 }
 
 /**
@@ -130,10 +130,10 @@ export function redoStatus(correct: boolean): string {
 }
 
 /** 重做结果的提示文案（面向学生，不说教）。 */
-export function redoFeedback(correct: boolean): { text: string; tone: "ok" | "warn" } {
+export function redoFeedback(correct: boolean): { text: string; tone: "success" | "warning" } {
   return correct
-    ? { text: "已订正，这道题过了。", tone: "ok" }
-    : { text: "再想想，对照答案看看差在哪。", tone: "warn" };
+    ? { text: "已订正，这道题过了。", tone: "success" }
+    : { text: "再想想，对照答案看看差在哪。", tone: "warning" };
 }
 
 /** 提交前的检查：哪些题还没作答。 */

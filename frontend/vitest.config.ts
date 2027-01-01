@@ -14,6 +14,9 @@ export default defineConfig({
     globals: true,
     setupFiles: ["./src/test/setup.ts"],
     include: ["src/**/*.test.{ts,tsx}"],
+    // 整页冒烟用例在全套并发下会到 6s 左右，默认 5s 会偶发超时（单跑 2.5s 能过）
+    testTimeout: 20000,
+    hookTimeout: 20000,
   },
   resolve: {
     alias: {

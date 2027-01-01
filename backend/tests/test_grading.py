@@ -405,6 +405,16 @@ async def test_error_book_collects_wrong_items_and_redo(client):
     assert redo_wrong.json()["data"]["error"]["status"] == "订正中"
 
 
+async def test_result_records_ai_provider_and_model(client):
+    """参考分出自哪个模型要留痕（界面上要写明"AI 判分 · 模型名"）。"""
+
+    _, task_id = await _setup(client)
+    result = await client.get(f"/api/v1/grading-tasks/{task_id}/result")
+    data = result.json()["data"]
+    assert data["ai_provider"], "结果里要记下 provider"
+    assert data["ai_model"], "结果里要记下模型名"
+
+
 async def test_error_book_only_shows_own_items(client):
     _, task_id = await _setup(client)
     mine = await client.get("/api/v1/error-book", headers=STUDENT)

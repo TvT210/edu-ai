@@ -6,6 +6,7 @@ DDL 先在 docs/sql/ 落稿再写 Alembic 迁移。
 
 from __future__ import annotations
 
+import logging
 from collections.abc import AsyncIterator
 from typing import Any
 
@@ -49,7 +50,16 @@ async def get_session() -> AsyncIterator[AsyncSession]:
 async def init_models() -> None:
     """开发期建表（生产走 Alembic 迁移）。"""
 
-    from app.modules import ai, analytics, exam, grading, materials, tutor  # noqa: F401  确保模型已注册
+    from app.modules import (  # noqa: F401  确保模型已注册
+        ai,
+        analytics,
+        exam,
+        figure,
+        grading,
+        knowledge,
+        materials,
+        tutor,
+    )
 
     async with get_engine().begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
@@ -62,8 +72,9 @@ async def init_models() -> None:
 
         async with get_session_factory()() as session:
             await seed_builtin_prompts(session)
-    except Exception:  # noqa: BLE001  # 模板种子失败不应阻塞启动
-        pass
+    except Exception as exc:  # noqa: BLE001  # 模板种子失败不应阻塞启动，但必须留痕
+        logger = logging.getLogger("edu-ai")
+        logger.warning("提示词模板入库失败（不影响启动，但新版本不会生效）：%s", exc)
 
 
 def _default_for(column: Any) -> str | None:

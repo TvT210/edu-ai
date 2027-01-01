@@ -23,6 +23,32 @@ providers:
     model: mock-echo
     enabled: true
 
+  # MiniMax（国内账号）：OpenAI 兼容协议，密钥从环境变量读，不写进文件。
+  #   $env:MINIMAX_API_KEY = "你的 key"      # PowerShell
+  #   export MINIMAX_API_KEY=你的key        # bash
+  # 缺 key 时这个 Provider 自动视为"没就绪"，系统会退回 dev-mock（AI 批改降级成规则分）。
+  # 模型选择：M3.1-Flash 结构化输出首轮就合规、延迟最低（批改这类任务够用）；
+  #           M4 推理更强，但结构化输出常要修复重试一次，适合出题、资料整理。
+  - name: minimax
+    protocol: openai_compatible
+    base_url: https://api.minimaxi.com/v1
+    model: MiniMax-M3.1-Flash
+    api_key: ${MINIMAX_API_KEY}
+    requires_key: true
+    timeout: 90
+    temperature: 0.2
+    enabled: true
+
+  - name: minimax-m4
+    protocol: openai_compatible
+    base_url: https://api.minimaxi.com/v1
+    model: MiniMax-M4
+    api_key: ${MINIMAX_API_KEY}
+    requires_key: true
+    timeout: 120
+    temperature: 0.2
+    enabled: true
+
   # 本地参考模型服务（tools/local_model_server.py，OpenAI 兼容协议）：
   #   python tools/local_model_server.py --port 8020
   # 用来在没有真实厂商接口时，把"真实 HTTP 调用"这条链路也验证一遍。

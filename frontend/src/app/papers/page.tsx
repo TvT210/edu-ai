@@ -2,10 +2,13 @@
 
 import { useEffect, useState } from "react";
 
+import { FileSpreadsheet, RotateCcw, Sparkles } from "lucide-react";
+
 import { BlueprintEditor } from "@/components/domain/papers/BlueprintEditor";
 import { PaperPreview } from "@/components/domain/papers/PaperPreview";
 import { QuestionBank } from "@/components/domain/papers/QuestionBank";
-import { Badge, Button, Card } from "@/components/ui";
+import { AppShell } from "@/components/domain/shell/AppShell";
+import { Badge, Button, Card, ErrorState, Field, TextInput } from "@/components/ui";
 import { ApiError, api } from "@/lib/api";
 import type { Blueprint, ExportOut, PaperOut } from "@/lib/types";
 
@@ -32,12 +35,18 @@ export default function PapersPage() {
   const [composing, setComposing] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState("");
+  const [errorFrom, setErrorFrom] = useState<"compose" | "export" | null>(null);
+  const [lastExport, setLastExport] = useState<{
+    format: "docx" | "md";
+    includeAnswers: boolean;
+  } | null>(null);
 
   const totalCount = blueprint.items.reduce((sum, item) => sum + item.count, 0);
 
   const compose = async () => {
     setComposing(true);
     setError("");
+    setErrorFrom(null);
     setExportInfo(null);
     try {
       const data = await api.post<PaperOut>("/api/v1/papers/compose", {
@@ -48,6 +57,7 @@ export default function PapersPage() {
       setPaper(data);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "组卷失败，请稍后再试");
+      setErrorFrom("compose");
       setPaper(null);
     } finally {
       setComposing(false);
@@ -58,6 +68,8 @@ export default function PapersPage() {
     if (!paper) return;
     setExporting(true);
     setError("");
+    setErrorFrom(null);
+    setLastExport({ format, includeAnswers });
     try {
       const data = await api.post<ExportOut>(`/api/v1/papers/${paper.id}/export`, {
         format,
@@ -66,9 +78,19 @@ export default function PapersPage() {
       setExportInfo(data);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "导出失败，请稍后再试");
+      setErrorFrom("export");
     } finally {
       setExporting(false);
     }
+  };
+
+  // 失败后按来源重试：导出失败重发导出，组卷失败重新组卷
+  const retry = () => {
+    if (errorFrom === "export" && lastExport) {
+      void doExport(lastExport.format, lastExport.includeAnswers);
+      return;
+    }
+    void compose();
   };
 
   // ?preview=1：打开就按当前配比试组一次（自检/演示用，正常进入不触发）
@@ -80,86 +102,99 @@ export default function PapersPage() {
   }, []);
 
   return (
-    <main className="mx-auto max-w-4xl px-5 pt-6 pb-28">
-      <header className="enter flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold">智能组卷 🧾</h1>
-          <p className="mt-1 text-base text-slate-500">
-            配好题型与难度比例，自动从已审题里抽题，直接导出 Word
-          </p>
-        </div>
-        <span className="flex h-12 w-12 items-center justify-center rounded-full bg-tone-purple/15 text-2xl">
-          📝
-        </span>
-      </header>
-
-      <Card
-        className="mt-5"
-        delay={60}
-        title="试卷信息"
-        extra={<Badge tone="brand">预计 {totalCount} 题</Badge>}
-      >
-        <div className="grid gap-3 sm:grid-cols-2">
-          <label className="flex flex-col gap-1 text-sm text-slate-500">
-            试卷名称
-            <input
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              className="rounded-card border border-surface-line bg-white px-4 py-3 text-base text-ink"
-            />
-          </label>
-          <label className="flex flex-col gap-1 text-sm text-slate-500">
-            学科
-            <input
-              value={subject}
-              onChange={(e) => setSubject(e.target.value)}
-              className="rounded-card border border-surface-line bg-white px-4 py-3 text-base text-ink"
-            />
-          </label>
-        </div>
-      </Card>
-
-      <Card className="mt-5" delay={120} title="配比设置">
-        <BlueprintEditor value={blueprint} onChange={setBlueprint} />
-        <div className="mt-5 flex flex-wrap items-center gap-3">
-          <Button onClick={compose} loading={composing}>
-            生成试卷草稿
-          </Button>
-          <span className="text-sm text-slate-500">只从「已审题」里抽题，配比不足会直接提示缺口</span>
-        </div>
-      </Card>
-
-      {error ? (
-        <div className="enter mt-5 rounded-card border border-rose-200 bg-rose-50 px-5 py-4">
-          <p className="text-base font-semibold text-rose-700">组卷没成功</p>
-          <p className="mt-1 text-base text-rose-600">{error}</p>
-        </div>
-      ) : null}
-
-      {paper ? (
+    <AppShell
+      title="智能组卷"
+      subtitle="配好题型与难度比例，自动从已审题里抽题，直接导出 Word"
+      icon={<FileSpreadsheet className="h-5 w-5" />}
+      actions={<Badge tone="warning">只有「已审」题能进卷</Badge>}
+    >
+      <div className="grid gap-5">
         <Card
-          className="mt-5"
           delay={60}
-          title={`试卷预览 · ${paper.title}`}
-          extra={<Badge tone="ok">{paper.total_score} 分</Badge>}
+          title="试卷信息"
+          description="名称和学科会写进导出的卷头"
+          extra={<Badge tone="primary">预计 {totalCount} 题</Badge>}
         >
-          <PaperPreview
-            paper={paper}
-            exporting={exporting}
-            exportInfo={exportInfo}
-            onExport={doExport}
-          />
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="试卷名称" required>
+              <TextInput
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="例如：期中测试卷（数学）"
+              />
+            </Field>
+            <Field label="学科">
+              <TextInput
+                value={subject}
+                onChange={(e) => setSubject(e.target.value)}
+                placeholder="例如：数学"
+              />
+            </Field>
+          </div>
         </Card>
-      ) : null}
 
-      <Card
-        className="mt-5"
-        delay={180}
-        title="题库"
-        extra={<Badge tone="warn">只有「已审」题能进卷</Badge>}
-      >
-        <QuestionBank />
-      </Card>
-    </main>
+        <Card
+          delay={120}
+          title="配比设置"
+          description="题型题数、每题分值与难度比例都在这里调"
+        >
+          <BlueprintEditor value={blueprint} onChange={setBlueprint} />
+          <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-line pt-4">
+            <Button
+              onClick={compose}
+              loading={composing}
+              icon={<Sparkles aria-hidden className="h-4 w-4" />}
+            >
+              生成试卷草稿
+            </Button>
+            <span className="text-sm text-muted">
+              只从「已审题」里抽题，配比不足会直接提示缺口
+            </span>
+          </div>
+        </Card>
+
+        {error ? (
+          <ErrorState
+            title={errorFrom === "export" ? "导出没成功" : "组卷没成功"}
+            message={error}
+            action={
+              <Button
+                size="sm"
+                variant="soft"
+                icon={<RotateCcw aria-hidden className="h-4 w-4" />}
+                onClick={retry}
+              >
+                重试
+              </Button>
+            }
+          />
+        ) : null}
+
+        {paper ? (
+          <Card
+            delay={60}
+            title={`试卷预览 · ${paper.title}`}
+            description="题号、题型、分值与导出都在这里"
+            extra={<Badge tone="success">{paper.total_score} 分</Badge>}
+          >
+            <PaperPreview
+              paper={paper}
+              exporting={exporting}
+              exportInfo={exportInfo}
+              onExport={doExport}
+            />
+          </Card>
+        ) : null}
+
+        <Card
+          delay={180}
+          title="题库"
+          description="筛选题型、审题状态和难度；已审题才可被抽中"
+          extra={<Badge tone="warning">已审才可进卷</Badge>}
+        >
+          <QuestionBank />
+        </Card>
+      </div>
+    </AppShell>
   );
 }

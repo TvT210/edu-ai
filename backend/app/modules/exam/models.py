@@ -28,6 +28,8 @@ class Question(Base):
     knowledge_point: Mapped[str] = mapped_column(String(128), default="", index=True)
     question_type: Mapped[str] = mapped_column(String(32), default="single_choice", index=True)
     stem: Mapped[str] = mapped_column(Text, default="")
+    stem_plain: Mapped[str] = mapped_column(Text, default="")  # 去 LaTeX 的纯文本题干
+    figure: Mapped[str] = mapped_column(Text, default="")  # JSON 配图规格（见 figure-spec.json）
     options: Mapped[str] = mapped_column(Text, default="")  # JSON 数组 [{"key","text"}]
     answer: Mapped[str] = mapped_column(Text, default="")
     analysis: Mapped[str] = mapped_column(Text, default="")

@@ -13,9 +13,9 @@ import {
 
 describe("纠错展示口径", () => {
   it("严重程度分成三档，语气递进", () => {
-    expect(severityMeta("must")).toEqual({ label: "必须改", tone: "err" });
-    expect(severityMeta("suggest")).toEqual({ label: "建议改", tone: "warn" });
-    expect(severityMeta("minor")).toEqual({ label: "小提示", tone: "muted" });
+    expect(severityMeta("must")).toEqual({ label: "必须改", tone: "danger" });
+    expect(severityMeta("suggest")).toEqual({ label: "建议改", tone: "warning" });
+    expect(severityMeta("minor")).toEqual({ label: "小提示", tone: "neutral" });
   });
 
   it("错误类型给出中文名", () => {

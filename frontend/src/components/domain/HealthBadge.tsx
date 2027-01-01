@@ -2,14 +2,20 @@
 
 import { useEffect, useState } from "react";
 
+import { Loader2, Wifi, WifiOff } from "lucide-react";
+
+import { Badge } from "@/components/ui";
 import { api } from "@/lib/api";
 import type { HealthOut } from "@/lib/types";
 
+type HealthTone = "neutral" | "success" | "danger";
+
 /** 后端健康状态徽标：用于首页快速确认前后端是否连通。 */
 export function HealthBadge() {
-  const [state, setState] = useState<{ text: string; tone: "ok" | "warn" | "err" }>({
+  const [state, setState] = useState<{ text: string; tone: HealthTone; loading: boolean }>({
     text: "检测中…",
-    tone: "warn",
+    tone: "neutral",
+    loading: true,
   });
 
   useEffect(() => {
@@ -19,27 +25,28 @@ export function HealthBadge() {
       .then((data) => {
         if (!alive) return;
         const providers = data.providers.length ? data.providers.join("、") : "未配置";
-        setState({ text: `后端在线 · Provider：${providers}`, tone: "ok" });
+        setState({ text: `后端在线 · Provider：${providers}`, tone: "success", loading: false });
       })
       .catch(() => {
         if (!alive) return;
-        setState({ text: "后端未连接（检查 8000 端口）", tone: "err" });
+        setState({ text: "后端未连接（检查 8000 端口）", tone: "danger", loading: false });
       });
     return () => {
       alive = false;
     };
   }, []);
 
-  const toneClass =
-    state.tone === "ok"
-      ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-      : state.tone === "err"
-        ? "bg-rose-50 text-rose-700 border-rose-200"
-        : "bg-amber-50 text-amber-700 border-amber-200";
+  const icon = state.loading ? (
+    <Loader2 aria-hidden className="h-3.5 w-3.5 animate-spin" />
+  ) : state.tone === "success" ? (
+    <Wifi aria-hidden className="h-3.5 w-3.5" />
+  ) : (
+    <WifiOff aria-hidden className="h-3.5 w-3.5" />
+  );
 
   return (
-    <span className={`inline-flex items-center rounded-full border px-3 py-1 text-sm ${toneClass}`}>
+    <Badge tone={state.tone} icon={icon}>
       {state.text}
-    </span>
+    </Badge>
   );
 }

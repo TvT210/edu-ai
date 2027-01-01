@@ -30,6 +30,9 @@ class QuestionCreate(BaseModel):
 
     `answer` 允许为空：切题导入的草稿本来就没有答案（真正的"必须有答案"
     由 `validate_item` 与审题环节把关）。
+
+    `figure` 是配图规格（结构见 docs/structured/figure-spec.json）；给了就存，
+    但入库前会过一遍确定性校验，图与题不符时**不存图**（宁可没图）。
     """
 
     subject: str = Field(default="数学", max_length=64)
@@ -42,10 +45,15 @@ class QuestionCreate(BaseModel):
     full_score: float = Field(default=3.0, gt=0)
     difficulty: str = Field(default="基础")
     created_by: str = Field(default="dev", max_length=64)
+    figure: dict[str, Any] | None = Field(default=None)
 
 
 class GenerateRequest(BaseModel):
-    """AI 出题：生成 → 自检 → 待审。"""
+    """AI 出题：生成 → 自检 → 待审。
+
+    `with_figure`：是否要求模型给题配图（函数图/几何图）；配图必须过确定性校验，
+    校验不过就**不带图**，并在 rejected 里说明原因。
+    """
 
     subject: str = Field(default="数学", max_length=64)
     knowledge_point: str = Field(default="", max_length=128)
@@ -54,6 +62,8 @@ class GenerateRequest(BaseModel):
     count: int = Field(default=3, ge=1, le=10)
     provider: str | None = None
     created_by: str = Field(default="dev", max_length=64)
+    with_figure: bool = False
+    figure_mode: str = Field(default="auto", max_length=16)  # auto | coordinate | geometry
 
 
 class ReviewRequest(BaseModel):
@@ -106,6 +116,8 @@ class QuestionOut(BaseModel):
     knowledge_point: str
     question_type: str
     stem: str
+    stem_plain: str = ""
+    figure: dict[str, Any] = {}
     options: list[OptionIn] = Field(default_factory=list)
     answer: str
     analysis: str
@@ -188,6 +200,134 @@ QUESTION_ITEM_SCHEMA: dict[str, Any] = {
         "full_score": {"type": "number"},
         "knowledge_point": {"type": "string"},
         "difficulty": {"type": "string", "enum": DIFFICULTIES},
+        "figure": {
+            "type": "object",
+            "description": (
+                "配图意图（可省）：坐标系 + 函数 + 点/线段/多边形/圆 + 标注。"
+                "只写数学内容，不要写像素坐标；服务端会算好并校验，对不上就不带图。"
+            ),
+            "properties": {
+                "kind": {"type": "string", "enum": ["coordinate", "geometry", "hybrid"]},
+                "axes": {
+                    "type": "object",
+                    "properties": {
+                        "x": {
+                            "type": "object",
+                            "properties": {
+                                "min": {"type": "number"},
+                                "max": {"type": "number"},
+                                "label": {"type": "string"},
+                                "ticks": {"type": "number"},
+                            },
+                        },
+                        "y": {
+                            "type": "object",
+                            "properties": {
+                                "min": {"type": "number"},
+                                "max": {"type": "number"},
+                                "label": {"type": "string"},
+                                "ticks": {"type": "number"},
+                            },
+                        },
+                        "grid": {"type": "boolean"},
+                    },
+                },
+                "functions": {
+                    "type": "array",
+                    "description": "坐标系里的函数（可多条）",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "expr": {"type": "string", "description": "如 x**2 - 3*x + 2"},
+                            "label": {"type": "string"},
+                        },
+                        "required": ["expr"],
+                    },
+                },
+                "points": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "x": {"type": "number"},
+                            "y": {"type": "number"},
+                            "label": {"type": "string"},
+                        },
+                        "required": ["x", "y"],
+                    },
+                },
+                "segments": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "from": {
+                                "type": "array",
+                                "items": {"type": "number"},
+                                "minItems": 2,
+                                "maxItems": 2,
+                            },
+                            "to": {
+                                "type": "array",
+                                "items": {"type": "number"},
+                                "minItems": 2,
+                                "maxItems": 2,
+                            },
+                            "label": {"type": "string"},
+                        },
+                        "required": ["from", "to"],
+                    },
+                },
+                "polygons": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "points": {
+                                "type": "array",
+                                "items": {
+                                    "type": "array",
+                                    "items": {"type": "number"},
+                                    "minItems": 2,
+                                    "maxItems": 2,
+                                },
+                            },
+                            "label": {"type": "string"},
+                        },
+                        "required": ["points"],
+                    },
+                },
+                "circles": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "center": {
+                                "type": "array",
+                                "items": {"type": "number"},
+                                "minItems": 2,
+                                "maxItems": 2,
+                            },
+                            "radius": {"type": "number"},
+                            "label": {"type": "string"},
+                        },
+                        "required": ["center", "radius"],
+                    },
+                },
+                "annotations": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "text": {"type": "string"},
+                            "x": {"type": "number"},
+                            "y": {"type": "number"},
+                        },
+                        "required": ["text", "x", "y"],
+                    },
+                },
+            },
+        },
     },
     "required": [
         "question_type",
@@ -223,6 +363,7 @@ class QuestionItemModel(BaseModel):
     full_score: float = 3.0
     knowledge_point: str = ""
     difficulty: str = "基础"
+    figure: dict[str, Any] = Field(default_factory=dict)  # 配图意图（可省）
 
 
 class QuestionSetModel(BaseModel):

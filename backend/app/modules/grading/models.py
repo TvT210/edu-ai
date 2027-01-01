@@ -116,6 +116,8 @@ class GradingResult(Base):
     full_score: Mapped[float] = mapped_column(Float, default=0.0)
     degraded: Mapped[int] = mapped_column(Integer, default=0)
     degrade_reason: Mapped[str] = mapped_column(Text, default="")
+    ai_provider: Mapped[str] = mapped_column(String(32), default="")  # 参考分出自哪个 provider
+    ai_model: Mapped[str] = mapped_column(String(64), default="")  # 参考分出自哪个模型
     final_score: Mapped[float | None] = mapped_column(Float, nullable=True)
     review_comment: Mapped[str] = mapped_column(Text, default="")
     reviewer: Mapped[str] = mapped_column(String(64), default="")
@@ -176,3 +178,26 @@ class ErrorRedo(Base):
     answer: Mapped[str] = mapped_column(Text, default="")
     correct: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class ImageGrading(Base):
+    """图片批改任务（学生拍照上传作业 → 识别 → 判分 + 讲解）。
+
+    隐私：图片只属于本人，列表与详情都按 student_id 过滤。
+    图片本身不入模型留痕（留痕里以 `[图片]` 占位），避免 base64 把库撑爆。
+    """
+
+    __tablename__ = "image_gradings"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    student_id: Mapped[str] = mapped_column(String(64), default="", index=True)
+    subject: Mapped[str] = mapped_column(String(64), default="数学", index=True)
+    grade: Mapped[str] = mapped_column(String(32), default="")
+    image_path: Mapped[str] = mapped_column(String(255), default="")
+    status: Mapped[str] = mapped_column(String(16), default="pending", index=True)
+    result: Mapped[str] = mapped_column(Text, default="")  # JSON：判分结果与讲解
+    ai_provider: Mapped[str] = mapped_column(String(32), default="")
+    ai_model: Mapped[str] = mapped_column(String(64), default="")
+    error: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

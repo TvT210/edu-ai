@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { BarChart3, ShieldCheck, Sprout } from "lucide-react";
+
 import { MasteryList } from "@/components/domain/analytics/MasteryList";
 import { ProfileSections } from "@/components/domain/analytics/ProfileSections";
 import {
@@ -9,7 +11,7 @@ import {
   isSampleInsufficient,
   sampleInsufficientText,
 } from "@/components/domain/analytics/masteryMeta";
-import { PageShell } from "@/components/domain/shell/PageShell";
+import { AppShell } from "@/components/domain/shell/AppShell";
 import {
   Badge,
   Button,
@@ -17,6 +19,7 @@ import {
   CardSkeleton,
   EmptyState,
   ErrorState,
+  Segmented,
 } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useSession } from "@/lib/session";
@@ -83,51 +86,57 @@ export default function AnalyticsPage() {
   const sampleInsufficient = isSampleInsufficient(masteryError);
 
   return (
-    <PageShell
+    <AppShell
       title="我的学情"
-      subtitle="只面向本人，不做排名"
-      icon="📈"
+      subtitle="只面向本人，不做班级排名"
+      icon={<BarChart3 className="h-5 w-5" />}
       actions={
-        <div className="flex flex-wrap items-center gap-2">
-          {SUBJECTS.map((item) => (
-            <button
-              key={item}
-              type="button"
-              onClick={() => setSubject(item)}
-              className={`rounded-pill px-4 py-2 text-base transition-colors ${
-                item === subject
-                  ? "bg-brand text-white shadow-press"
-                  : "border border-surface-line bg-white text-slate-600 hover:bg-brand-soft"
-              }`}
-            >
-              {item}
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="text-sm text-muted">学科</span>
+          <Segmented
+            value={subject}
+            onChange={setSubject}
+            options={SUBJECTS.map((item) => ({ value: item, label: item }))}
+          />
         </div>
       }
     >
-      <Card className="mb-5">
-        <p className="text-base text-slate-600">
-          这份学情只给你自己看：系统只统计你自己的作答记录，
-          <span className="font-medium text-ink">不做班级排名，也不显示同学的分数</span>。
-          样本量越多，掌握度越可信。
-        </p>
+      <Card variant="highlight" className="mb-5">
+        <div className="flex items-start gap-3">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-primary-soft text-primary">
+            <ShieldCheck aria-hidden className="h-5 w-5" />
+          </span>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="text-base font-semibold text-fg">这份学情只给你自己看</p>
+              <Badge tone="primary" size="sm">
+                仅本人可见
+              </Badge>
+            </div>
+            <p className="mt-1 text-base text-muted">
+              系统只统计你自己的作答记录，
+              <span className="font-medium text-fg">不做班级排名，也不显示同学的分数</span>。
+              样本量越多，掌握度越可信。
+            </p>
+          </div>
+        </div>
       </Card>
 
       <Card
         title={`知识点掌握度 · ${subject}`}
+        description="掌握度由有效作答算出来，样本不够时不会给数字"
         extra={
-          mastery ? <Badge tone="brand">共 {mastery.sample_size} 条作答</Badge> : null
+          mastery ? (
+            <Badge tone="primary">共 {mastery.sample_size} 条作答</Badge>
+          ) : null
         }
       >
         {loadingMastery ? (
           <CardSkeleton lines={4} />
         ) : sampleInsufficient ? (
-          <div className="rounded-card border border-amber-200 bg-amber-50 px-5 py-4">
-            <p className="text-base font-semibold text-amber-700">样本不足，暂不计算掌握度</p>
-            <p className="mt-1 text-base text-amber-700">
-              {sampleInsufficientText(subject)}
-            </p>
+          <div className="rounded-md border border-warning/25 bg-warning-soft px-5 py-4">
+            <p className="text-base font-semibold text-fg">样本不足，暂不计算掌握度</p>
+            <p className="mt-1 text-base text-fg">{sampleInsufficientText(subject)}</p>
             <div className="mt-3">
               <Button size="sm" variant="soft" onClick={() => void load(subject, session.userId)}>
                 重新检查
@@ -148,14 +157,18 @@ export default function AnalyticsPage() {
           <MasteryList items={mastery.items} />
         ) : (
           <EmptyState
-            icon="🌱"
+            icon={<Sprout className="h-5 w-5" />}
             title="这个学科还没有学习记录"
             description="做完几道题、提交一次作业，这里就会长出你的掌握度。"
           />
         )}
       </Card>
 
-      <Card className="mt-5" title={`学习画像 · ${subject}`}>
+      <Card
+        className="mt-5"
+        title={`学习画像 · ${subject}`}
+        description="优势、需要加强和学习建议都由你的作答记录得出"
+      >
         {loadingProfile ? (
           <CardSkeleton lines={3} />
         ) : profileError ? (
@@ -171,9 +184,13 @@ export default function AnalyticsPage() {
         ) : profile ? (
           <ProfileSections profile={profile} />
         ) : (
-          <EmptyState icon="💡" title="暂时没有画像" description="多练几道题，建议就会出来。" />
+          <EmptyState
+            icon={<Sprout className="h-5 w-5" />}
+            title="暂时没有画像"
+            description="多练几道题，建议就会出来。"
+          />
         )}
       </Card>
-    </PageShell>
+    </AppShell>
   );
 }

@@ -9,13 +9,23 @@
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
-from typing import Protocol, runtime_checkable
+from typing import Any, Protocol, runtime_checkable
 
-Message = dict[str, str]
+#: 一条消息。`content` 一般是字符串；**多模态**时可以是 OpenAI 兼容的内容片段数组
+#: （如 `[{"type":"text",...},{"type":"image_url","image_url":{"url":"data:..."}}]`）。
+Message = dict[str, Any]
 
 
 class ProviderError(RuntimeError):
     """Provider 调用失败（超时、连接失败、返回非法结构）。"""
+
+
+class QuotaError(ProviderError):
+    """配额 / 额度耗尽（429）。
+
+    这类错误**重试没有意义**（再调一次还是 429），编排层要直接失败并把原因透出，
+    否则一次批改会白白耗掉两轮调用时间。
+    """
 
 
 @runtime_checkable

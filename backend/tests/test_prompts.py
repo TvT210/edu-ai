@@ -35,6 +35,7 @@ def test_builtin_templates_have_all_placeholders():
         "tutor.turn",
         "questions.generate",
         "grading.subjective",
+        "grading.image",
     }
 
 
@@ -49,6 +50,7 @@ async def test_prompt_library_is_listed(client):
         "tutor.turn",
         "questions.generate",
         "grading.subjective",
+        "grading.image",
     } <= names
     summary = next(r for r in body["data"] if r["name"] == "materials.summary")
     assert summary["version"] == "materials-summary@v1"

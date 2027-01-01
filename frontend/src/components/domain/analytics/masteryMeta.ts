@@ -56,18 +56,18 @@ export function trendText(trend: MasteryItemOut["trend"]): string {
   return "基本持平";
 }
 
-/** 趋势对应的标签色。 */
-export function trendTone(trend: MasteryItemOut["trend"]): "ok" | "err" | "muted" {
-  if (trend === "up") return "ok";
-  if (trend === "down") return "err";
-  return "muted";
+/** 趋势对应的语义色调（配合 Badge 使用）。 */
+export function trendTone(trend: MasteryItemOut["trend"]): "success" | "danger" | "neutral" {
+  if (trend === "up") return "success";
+  if (trend === "down") return "danger";
+  return "neutral";
 }
 
 /** 掌握度分档用的进度条颜色（只做中性分档，不做优劣标签）。 */
-export function masteryTone(percent: number): "green" | "blue" | "orange" {
-  if (percent >= 80) return "green";
-  if (percent >= 60) return "blue";
-  return "orange";
+export function masteryTone(percent: number): "success" | "primary" | "warning" {
+  if (percent >= 80) return "success";
+  if (percent >= 60) return "primary";
+  return "warning";
 }
 
 /** 掌握度分档的中文说明。 */

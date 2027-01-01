@@ -6,16 +6,17 @@
 
 import type { TutorCorrectionOut } from "@/lib/types";
 
-export type Tone = "err" | "warn" | "muted" | "ok" | "brand";
+/** 展示用的语义色调，与设计系统 Badge / Progress 的 tone 对齐。 */
+export type Tone = "primary" | "success" | "warning" | "danger" | "neutral";
 
 /** 纠错严重程度：must 必须改，suggest 建议改，minor 小提示。 */
 export function severityMeta(severity: TutorCorrectionOut["severity"]): {
   label: string;
   tone: Tone;
 } {
-  if (severity === "must") return { label: "必须改", tone: "err" };
-  if (severity === "suggest") return { label: "建议改", tone: "warn" };
-  return { label: "小提示", tone: "muted" };
+  if (severity === "must") return { label: "必须改", tone: "danger" };
+  if (severity === "suggest") return { label: "建议改", tone: "warning" };
+  return { label: "小提示", tone: "neutral" };
 }
 
 /** 错误类型的中文名。 */
@@ -70,9 +71,9 @@ export function guardMeta(guard: string): { title: string; description: string }
 /** 克隆音色状态说明：让学生知道这不是真人外教。 */
 export function voiceStatusMeta(status?: string): { label: string; tone: Tone } | null {
   if (!status) return null;
-  if (status === "ready") return { label: "克隆音色·已就绪", tone: "ok" };
-  if (status === "pending") return { label: "克隆音色·生成中", tone: "warn" };
-  return { label: "克隆音色·不可用", tone: "err" };
+  if (status === "ready") return { label: "克隆音色·已就绪", tone: "success" };
+  if (status === "pending") return { label: "克隆音色·生成中", tone: "warning" };
+  return { label: "克隆音色·不可用", tone: "danger" };
 }
 
 /** 音色是否可选：克隆音色没就绪时不能用。 */
