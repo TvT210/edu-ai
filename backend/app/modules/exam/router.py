@@ -87,6 +87,29 @@ async def import_pdf(
     return ok(result)
 
 
+@questions_router.post("/import-docx")
+async def import_docx(
+    file: UploadFile = File(...),
+    subject: str = Form("物理"),
+    material_id: str = Form(""),
+    created_by: str = Form("dev"),
+    session: AsyncSession = Depends(get_session),
+):
+    """一次导入 DOCX 试卷：切题 → 标准化 → 去重 → 内嵌原图无损抽取与题号绑定。"""
+
+    from app.modules.exam.importer import import_docx_questions
+
+    docx_bytes = await file.read()
+    result = await import_docx_questions(
+        session,
+        docx_bytes,
+        subject=subject,
+        material_id=material_id,
+        created_by=created_by,
+    )
+    return ok(result)
+
+
 @questions_router.get("/matrix")
 async def matrix(session: AsyncSession = Depends(get_session)):
     """题库矩阵统计（学科/题型/难度/知识点/配图数），组卷直查、零模型调用。"""

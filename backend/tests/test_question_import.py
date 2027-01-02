@@ -9,6 +9,7 @@ import zlib
 import fitz
 import pytest
 
+from edagent.tools.docx_images import extract_docx_images as _docx_extract_images
 from edagent.tools.pdf_images import extract_pdf_images
 from edagent.tools.question_normalizer import normalize_question
 
@@ -123,3 +124,70 @@ async def test_import_pdf_binds_original_images_and_deduplicates(client):
     assert again.status_code == 200
     assert again.json()["data"]["imported"] == []
     assert len(again.json()["data"]["duplicates"]) == 2
+
+
+def _make_docx(png: bytes) -> bytes:
+    """构造最小 DOCX：两段题号与一段内嵌 PNG。"""
+    import io
+    import zipfile
+
+    doc_xml = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+ xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+ xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"
+ xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing">
+<w:body>
+ <w:p><w:r><w:t>1. In the DOCX figure, label the fulcrum position (3 points)</w:t></w:r></w:p>
+ <w:p><w:r><w:t>A. left end</w:t></w:r></w:p>
+ <w:p><w:r><w:t>B. right end</w:t></w:r></w:p>
+ <w:p><w:r><w:drawing><wp:inline><wp:extent cx="38100" cy="28575"/>
+  <a:graphic><a:graphicData><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">
+  <pic:blipFill><a:blip r:embed="rId1"/></pic:blipFill>
+  </pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>
+ <w:p><w:r><w:t>2. Compute the torque of the lever arm (4 points)</w:t></w:r></w:p>
+</w:body></w:document>""".encode("utf-8")
+    rels = b"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image1.png"/>
+</Relationships>"""
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("word/document.xml", doc_xml)
+        zf.writestr("word/_rels/document.xml.rels", rels)
+        zf.writestr("word/media/image1.png", png)
+    return buf.getvalue()
+
+
+def test_docx_image_extraction_is_lossless():
+    png = _make_png()
+    images = _docx_extract_images(_make_docx(png))
+    assert len(images) == 1
+    assert images[0].data == png
+    assert images[0].sha256 == hashlib.sha256(png).hexdigest()
+    assert images[0].width == 4 and images[0].height == 3
+
+
+@pytest.mark.asyncio
+async def test_import_docx_binds_original_images(client):
+    png = _make_png()
+    docx = _make_docx(png)
+    expected = _docx_extract_images(docx)[0]
+
+    resp = await client.post(
+        "/api/v1/questions/import-docx",
+        files={"file": ("lever.docx", docx, "application/vnd.openxmlformats-officedocument.wordprocessingml.document")},
+        data={"subject": "物理"},
+    )
+    assert resp.status_code == 200
+    body = resp.json()["data"]
+    assert body["count"] == 2
+    assert len(body["imported"]) == 2
+    assert body["images"]["extracted"] == 1
+    assert body["images"]["bound"] == 1
+    image_meta = body["images"]["items"][0]
+    assert image_meta["sha256"] == expected.sha256
+    assert image_meta["question_number"] == "1"
+
+    raw = await client.get(f"/api/v1/question-images/{image_meta['id']}/raw")
+    assert raw.status_code == 200
+    assert raw.content == png
