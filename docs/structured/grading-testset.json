@@ -1,168 +1,1681 @@
 {
   "version": "grading-testset@1.1.0",
   "owner": "A（出题与口径冻结，B 的判分实现以此回归）",
-  "note": "客观题判分一致率必须 100%；主观题核对参考分区间与要点命中。题目答案可用 sympy/numpy 复核。v1.1.0（2026-12-31，B 线代做期间）：补 6 道客观题，覆盖大小写、多选顺序、分数与小数、常数除法等归一分支；口径规则未变。",
+  "note": "100 道客观题 + 10 道主观题；规则口径见 docs/structured/grading-rules.json",
   "objective": [
-    { "id": "obj-001", "type": "single_choice", "rule": "R-CHOICE-01", "full_score": 3,
+    {
+      "id": "obj-001",
+      "type": "single_choice",
+      "rule": "R-CHOICE-01",
+      "full_score": 3,
       "stem": "二次函数 y = x^2 - 4x + 3 的对称轴是（ ）",
-      "options": { "A": "x = 2", "B": "x = -2", "C": "x = 1", "D": "x = 3" }, "answer": "A" },
-    { "id": "obj-002", "type": "single_choice", "rule": "R-CHOICE-01", "full_score": 3,
+      "options": {
+        "A": "x = 2",
+        "B": "x = -2",
+        "C": "x = 1",
+        "D": "x = 3"
+      },
+      "answer": "A"
+    },
+    {
+      "id": "obj-002",
+      "type": "single_choice",
+      "rule": "R-CHOICE-01",
+      "full_score": 3,
       "stem": "sin 30° 的值是（ ）",
-      "options": { "A": "1/2", "B": "√3/2", "C": "√2/2", "D": "1" }, "answer": "A" },
-    { "id": "obj-003", "type": "single_choice", "rule": "R-CHOICE-01", "full_score": 3,
+      "options": {
+        "A": "1/2",
+        "B": "√3/2",
+        "C": "√2/2",
+        "D": "1"
+      },
+      "answer": "A"
+    },
+    {
+      "id": "obj-003",
+      "type": "single_choice",
+      "rule": "R-CHOICE-01",
+      "full_score": 3,
       "stem": "下列函数中，y 随 x 增大而减小的是（ ）",
-      "options": { "A": "y = 2x", "B": "y = -3x + 1", "C": "y = x^2（x > 0）", "D": "y = 1/x（x < 0）" }, "answer": "B" },
-    { "id": "obj-004", "type": "single_choice", "rule": "R-CHOICE-01", "full_score": 3,
+      "options": {
+        "A": "y = 2x",
+        "B": "y = -3x + 1",
+        "C": "y = x^2（x > 0）",
+        "D": "y = 1/x（x < 0）"
+      },
+      "answer": "B"
+    },
+    {
+      "id": "obj-004",
+      "type": "single_choice",
+      "rule": "R-CHOICE-01",
+      "full_score": 3,
       "stem": "一次函数 y = kx + b 的图像经过第一、二、三象限，则（ ）",
-      "options": { "A": "k > 0，b > 0", "B": "k > 0，b < 0", "C": "k < 0，b > 0", "D": "k < 0，b < 0" }, "answer": "A" },
-    { "id": "obj-005", "type": "single_choice", "rule": "R-CHOICE-01", "full_score": 3,
+      "options": {
+        "A": "k > 0，b > 0",
+        "B": "k > 0，b < 0",
+        "C": "k < 0，b > 0",
+        "D": "k < 0，b < 0"
+      },
+      "answer": "A"
+    },
+    {
+      "id": "obj-005",
+      "type": "single_choice",
+      "rule": "R-CHOICE-01",
+      "full_score": 3,
       "stem": "反比例函数 y = k/x 的图像位于第一、三象限，则（ ）",
-      "options": { "A": "k > 0", "B": "k < 0", "C": "k = 0", "D": "无法确定" }, "answer": "A" },
-    { "id": "obj-006", "type": "single_choice", "rule": "R-CHOICE-01", "full_score": 3,
+      "options": {
+        "A": "k > 0",
+        "B": "k < 0",
+        "C": "k = 0",
+        "D": "无法确定"
+      },
+      "answer": "A"
+    },
+    {
+      "id": "obj-006",
+      "type": "single_choice",
+      "rule": "R-CHOICE-01",
+      "full_score": 3,
       "stem": "下列各组数中，是勾股数的是（ ）",
-      "options": { "A": "3, 4, 5", "B": "2, 3, 4", "C": "5, 6, 7", "D": "1, 2, 3" }, "answer": "A" },
-    { "id": "obj-007", "type": "single_choice", "rule": "R-CHOICE-01", "full_score": 3,
+      "options": {
+        "A": "3, 4, 5",
+        "B": "2, 3, 4",
+        "C": "5, 6, 7",
+        "D": "1, 2, 3"
+      },
+      "answer": "A"
+    },
+    {
+      "id": "obj-007",
+      "type": "single_choice",
+      "rule": "R-CHOICE-01",
+      "full_score": 3,
       "stem": "— ___ is my book? — It's on the desk.",
-      "options": { "A": "Where", "B": "What", "C": "Who", "D": "When" }, "answer": "A" },
-    { "id": "obj-008", "type": "single_choice", "rule": "R-CHOICE-01", "full_score": 3,
+      "options": {
+        "A": "Where",
+        "B": "What",
+        "C": "Who",
+        "D": "When"
+      },
+      "answer": "A"
+    },
+    {
+      "id": "obj-008",
+      "type": "single_choice",
+      "rule": "R-CHOICE-01",
+      "full_score": 3,
       "stem": "一个角的补角是 65°，则这个角是（ ）",
-      "options": { "A": "25°", "B": "115°", "C": "65°", "D": "135°" }, "answer": "B" },
-
-    { "id": "obj-009", "type": "multi_choice", "rule": "R-CHOICE-02", "full_score": 4,
+      "options": {
+        "A": "25°",
+        "B": "115°",
+        "C": "65°",
+        "D": "135°"
+      },
+      "answer": "B"
+    },
+    {
+      "id": "obj-009",
+      "type": "multi_choice",
+      "rule": "R-CHOICE-02",
+      "full_score": 4,
       "stem": "下列各数中，是无理数的有（ ）",
-      "options": { "A": "√2", "B": "π", "C": "3/7", "D": "0.25" }, "answer": ["A", "B"] },
-    { "id": "obj-010", "type": "multi_choice", "rule": "R-CHOICE-02", "full_score": 4,
+      "options": {
+        "A": "√2",
+        "B": "π",
+        "C": "3/7",
+        "D": "0.25"
+      },
+      "answer": [
+        "A",
+        "B"
+      ]
+    },
+    {
+      "id": "obj-010",
+      "type": "multi_choice",
+      "rule": "R-CHOICE-02",
+      "full_score": 4,
       "stem": "二次函数 y = ax^2 + bx + c 的图像与 x 轴有两个交点，需满足（ ）",
-      "options": { "A": "a ≠ 0", "B": "Δ > 0", "C": "Δ = 0", "D": "Δ < 0" }, "answer": ["A", "B"] },
-    { "id": "obj-011", "type": "multi_choice", "rule": "R-CHOICE-02", "full_score": 4,
+      "options": {
+        "A": "a ≠ 0",
+        "B": "Δ > 0",
+        "C": "Δ = 0",
+        "D": "Δ < 0"
+      },
+      "answer": [
+        "A",
+        "B"
+      ]
+    },
+    {
+      "id": "obj-011",
+      "type": "multi_choice",
+      "rule": "R-CHOICE-02",
+      "full_score": 4,
       "stem": "下列说法正确的有（ ）",
-      "options": { "A": "He go to school.", "B": "She goes to school.", "C": "They goes home.", "D": "I am a student." },
-      "answer": ["B", "D"] },
-    { "id": "obj-012", "type": "multi_choice", "rule": "R-CHOICE-02", "full_score": 4,
+      "options": {
+        "A": "He go to school.",
+        "B": "She goes to school.",
+        "C": "They goes home.",
+        "D": "I am a student."
+      },
+      "answer": [
+        "B",
+        "D"
+      ]
+    },
+    {
+      "id": "obj-012",
+      "type": "multi_choice",
+      "rule": "R-CHOICE-02",
+      "full_score": 4,
       "stem": "下列属于一次函数的有（ ）",
-      "options": { "A": "y = 2x + 1", "B": "y = 3x", "C": "y = x^2", "D": "y = 1/x" }, "answer": ["A", "B"] },
-
-    { "id": "obj-013", "type": "numeric", "rule": "R-NUM-01", "full_score": 3,
-      "stem": "二次函数 y = x^2 - 3x + 2 的顶点横坐标是 ______", "answer": 1.5, "tol": 0.001 },
-    { "id": "obj-014", "type": "numeric", "rule": "R-NUM-01", "full_score": 3,
-      "stem": "2 的 3 次方是 ______", "answer": 8, "tol": 0.001 },
-    { "id": "obj-015", "type": "numeric", "rule": "R-NUM-01", "full_score": 3,
-      "stem": "圆的半径为 3，面积是 ______（π 取 3.14）", "answer": 28.26, "tol": 0.01 },
-    { "id": "obj-016", "type": "numeric", "rule": "R-NUM-01", "full_score": 3,
-      "stem": "方程 2x + 6 = 0 的解是 x = ______", "answer": -3, "tol": 0.001 },
-    { "id": "obj-017", "type": "numeric", "rule": "R-NUM-01", "full_score": 3,
-      "stem": "把 3/4 化成小数是 ______", "answer": 0.75, "tol": 0.001 },
-
-    { "id": "obj-018", "type": "fill_blank", "rule": "R-FILL-02", "full_score": 3,
+      "options": {
+        "A": "y = 2x + 1",
+        "B": "y = 3x",
+        "C": "y = x^2",
+        "D": "y = 1/x"
+      },
+      "answer": [
+        "A",
+        "B"
+      ]
+    },
+    {
+      "id": "obj-013",
+      "type": "numeric",
+      "rule": "R-NUM-01",
+      "full_score": 3,
+      "stem": "二次函数 y = x^2 - 3x + 2 的顶点横坐标是 ______",
+      "answer": 1.5,
+      "tol": 0.001
+    },
+    {
+      "id": "obj-014",
+      "type": "numeric",
+      "rule": "R-NUM-01",
+      "full_score": 3,
+      "stem": "2 的 3 次方是 ______",
+      "answer": 8,
+      "tol": 0.001
+    },
+    {
+      "id": "obj-015",
+      "type": "numeric",
+      "rule": "R-NUM-01",
+      "full_score": 3,
+      "stem": "圆的半径为 3，面积是 ______（π 取 3.14）",
+      "answer": 28.26,
+      "tol": 0.01
+    },
+    {
+      "id": "obj-016",
+      "type": "numeric",
+      "rule": "R-NUM-01",
+      "full_score": 3,
+      "stem": "方程 2x + 6 = 0 的解是 x = ______",
+      "answer": -3,
+      "tol": 0.001
+    },
+    {
+      "id": "obj-017",
+      "type": "numeric",
+      "rule": "R-NUM-01",
+      "full_score": 3,
+      "stem": "把 3/4 化成小数是 ______",
+      "answer": 0.75,
+      "tol": 0.001
+    },
+    {
+      "id": "obj-018",
+      "type": "fill_blank",
+      "rule": "R-FILL-02",
+      "full_score": 3,
       "stem": "三角形底 6 cm、高 4 cm，面积是 ______",
-      "answer": "12", "unit": "cm^2", "aliases": ["12cm^2", "12 cm²", "12平方厘米", "12 平方厘米"] },
-    { "id": "obj-019", "type": "fill_blank", "rule": "R-FILL-01", "full_score": 3,
-      "stem": "She ______ (go) to school every day.", "answer": "goes", "aliases": ["goes"] },
-    { "id": "obj-020", "type": "fill_blank", "rule": "R-FILL-01", "full_score": 3,
-      "stem": "There ______ (be) two books on the desk.", "answer": "are", "aliases": ["are"] },
-    { "id": "obj-021", "type": "fill_blank", "rule": "R-FILL-01", "full_score": 3,
-      "stem": "写出 library 的复数形式：______", "answer": "libraries", "aliases": ["libraries"] },
-
-    { "id": "obj-022", "type": "expression", "rule": "R-EXPR-01", "full_score": 4,
-      "stem": "把 (x+1)^2 展开：______", "answer": "x^2 + 2*x + 1",
-      "equivalent": ["x*x + 2*x + 1", "(x+1)^2", "x^2+2x+1"] },
-    { "id": "obj-023", "type": "expression", "rule": "R-EXPR-01", "full_score": 4,
-      "stem": "把 x^2 - 9 因式分解：______", "answer": "(x+3)*(x-3)",
-      "equivalent": ["(x-3)*(x+3)", "(x+3)(x-3)", "(x-3)(x+3)"] },
-    { "id": "obj-024", "type": "expression", "rule": "R-EXPR-01", "full_score": 4,
-      "stem": "化简 2(x+3) - x：______", "answer": "x + 6", "equivalent": ["x+6", "6 + x"] },
-
-    { "id": "obj-025", "type": "numeric", "rule": "R-NUM-01", "full_score": 3,
-      "stem": "1/4 的小数是 ______", "answer": 0.25, "tol": 0.001 },
-    { "id": "obj-026", "type": "multi_choice", "rule": "R-CHOICE-02", "full_score": 4,
+      "answer": "12",
+      "unit": "cm^2",
+      "aliases": [
+        "12cm^2",
+        "12 cm²",
+        "12平方厘米",
+        "12 平方厘米"
+      ]
+    },
+    {
+      "id": "obj-019",
+      "type": "fill_blank",
+      "rule": "R-FILL-01",
+      "full_score": 3,
+      "stem": "She ______ (go) to school every day.",
+      "answer": "goes",
+      "aliases": [
+        "goes"
+      ]
+    },
+    {
+      "id": "obj-020",
+      "type": "fill_blank",
+      "rule": "R-FILL-01",
+      "full_score": 3,
+      "stem": "There ______ (be) two books on the desk.",
+      "answer": "are",
+      "aliases": [
+        "are"
+      ]
+    },
+    {
+      "id": "obj-021",
+      "type": "fill_blank",
+      "rule": "R-FILL-01",
+      "full_score": 3,
+      "stem": "写出 library 的复数形式：______",
+      "answer": "libraries",
+      "aliases": [
+        "libraries"
+      ]
+    },
+    {
+      "id": "obj-022",
+      "type": "expression",
+      "rule": "R-EXPR-01",
+      "full_score": 4,
+      "stem": "把 (x+1)^2 展开：______",
+      "answer": "x^2 + 2*x + 1",
+      "equivalent": [
+        "x*x + 2*x + 1",
+        "(x+1)^2",
+        "x^2+2x+1"
+      ]
+    },
+    {
+      "id": "obj-023",
+      "type": "expression",
+      "rule": "R-EXPR-01",
+      "full_score": 4,
+      "stem": "把 x^2 - 9 因式分解：______",
+      "answer": "(x+3)*(x-3)",
+      "equivalent": [
+        "(x-3)*(x+3)",
+        "(x+3)(x-3)",
+        "(x-3)(x+3)"
+      ]
+    },
+    {
+      "id": "obj-024",
+      "type": "expression",
+      "rule": "R-EXPR-01",
+      "full_score": 4,
+      "stem": "化简 2(x+3) - x：______",
+      "answer": "x + 6",
+      "equivalent": [
+        "x+6",
+        "6 + x"
+      ]
+    },
+    {
+      "id": "obj-025",
+      "type": "numeric",
+      "rule": "R-NUM-01",
+      "full_score": 3,
+      "stem": "1/4 的小数是 ______",
+      "answer": 0.25,
+      "tol": 0.001
+    },
+    {
+      "id": "obj-026",
+      "type": "multi_choice",
+      "rule": "R-CHOICE-02",
+      "full_score": 4,
       "stem": "下列各式中，属于二次函数的有（ ）",
-      "options": { "A": "y = x^2", "B": "y = 2x + 1", "C": "y = 1/x", "D": "y = x + 3" }, "answer": ["B", "A"] },
-    { "id": "obj-027", "type": "fill_blank", "rule": "R-FILL-01", "full_score": 3,
-      "stem": "写出 apple 的复数形式：______", "answer": "apples", "aliases": ["apples"] },
-    { "id": "obj-028", "type": "expression", "rule": "R-EXPR-01", "full_score": 4,
-      "stem": "化简 x/2：______", "answer": "x/2", "equivalent": ["0.5*x", "x*0.5", "x / 2"] },
-    { "id": "obj-029", "type": "single_choice", "rule": "R-CHOICE-01", "full_score": 3,
+      "options": {
+        "A": "y = x^2",
+        "B": "y = 2x + 1",
+        "C": "y = 1/x",
+        "D": "y = x + 3"
+      },
+      "answer": [
+        "B",
+        "A"
+      ]
+    },
+    {
+      "id": "obj-027",
+      "type": "fill_blank",
+      "rule": "R-FILL-01",
+      "full_score": 3,
+      "stem": "写出 apple 的复数形式：______",
+      "answer": "apples",
+      "aliases": [
+        "apples"
+      ]
+    },
+    {
+      "id": "obj-028",
+      "type": "expression",
+      "rule": "R-EXPR-01",
+      "full_score": 4,
+      "stem": "化简 x/2：______",
+      "answer": "x/2",
+      "equivalent": [
+        "0.5*x",
+        "x*0.5",
+        "x / 2"
+      ]
+    },
+    {
+      "id": "obj-029",
+      "type": "single_choice",
+      "rule": "R-CHOICE-01",
+      "full_score": 3,
       "stem": "一个三角形的两个内角分别是 50° 和 60°，第三个内角是（ ）",
-      "options": { "A": "60°", "B": "70°", "C": "80°", "D": "90°" }, "answer": "B" },
-    { "id": "obj-030", "type": "numeric", "rule": "R-NUM-01", "full_score": 3,
-      "stem": "16 的平方根是 ______", "answer": 4, "tol": 0.001 }
+      "options": {
+        "A": "60°",
+        "B": "70°",
+        "C": "80°",
+        "D": "90°"
+      },
+      "answer": "B"
+    },
+    {
+      "id": "obj-030",
+      "type": "numeric",
+      "rule": "R-NUM-01",
+      "full_score": 3,
+      "stem": "16 的平方根是 ______",
+      "answer": 4,
+      "tol": 0.001
+    },
+    {
+      "id": "obj-031",
+      "type": "single_choice",
+      "rule": "R-CHOICE-01",
+      "full_score": 3,
+      "stem": "计算 (-2)^3 的结果是（ ）",
+      "options": {
+        "A": "8",
+        "B": "-6",
+        "C": "6",
+        "D": "-8"
+      },
+      "answer": "D"
+    },
+    {
+      "id": "obj-032",
+      "type": "single_choice",
+      "rule": "R-CHOICE-01",
+      "full_score": 3,
+      "stem": "化简 3a + 2a 的结果是（ ）",
+      "options": {
+        "A": "5a",
+        "B": "6a",
+        "C": "a",
+        "D": "5a^2"
+      },
+      "answer": "A"
+    },
+    {
+      "id": "obj-033",
+      "type": "single_choice",
+      "rule": "R-CHOICE-01",
+      "full_score": 3,
+      "stem": "方程 x - 5 = 2 的解是（ ）",
+      "options": {
+        "A": "x = 3",
+        "B": "x = 7",
+        "C": "x = -3",
+        "D": "x = -7"
+      },
+      "answer": "B"
+    },
+    {
+      "id": "obj-034",
+      "type": "single_choice",
+      "rule": "R-CHOICE-01",
+      "full_score": 3,
+      "stem": "不等式 2x > 6 的解集是（ ）",
+      "options": {
+        "A": "x < 3",
+        "B": "x > 12",
+        "C": "x > 3",
+        "D": "x < 12"
+      },
+      "answer": "C"
+    },
+    {
+      "id": "obj-035",
+      "type": "single_choice",
+      "rule": "R-CHOICE-01",
+      "full_score": 3,
+      "stem": "平面直角坐标系中，点 P(3, -2) 位于（ ）",
+      "options": {
+        "A": "第一象限",
+        "B": "第二象限",
+        "C": "第三象限",
+        "D": "第四象限"
+      },
+      "answer": "D"
+    },
+    {
+      "id": "obj-036",
+      "type": "single_choice",
+      "rule": "R-CHOICE-01",
+      "full_score": 3,
+      "stem": "直线 y = 2x + 1 与 y 轴的交点坐标是（ ）",
+      "options": {
+        "A": "(0, 1)",
+        "B": "(1, 0)",
+        "C": "(0, -1)",
+        "D": "(-1, 0)"
+      },
+      "answer": "A"
+    },
+    {
+      "id": "obj-037",
+      "type": "single_choice",
+      "rule": "R-CHOICE-01",
+      "full_score": 3,
+      "stem": "抛物线 y = x^2 + 2x 的顶点横坐标是（ ）",
+      "options": {
+        "A": "1",
+        "B": "-1",
+        "C": "-2",
+        "D": "2"
+      },
+      "answer": "B"
+    },
+    {
+      "id": "obj-038",
+      "type": "single_choice",
+      "rule": "R-CHOICE-01",
+      "full_score": 3,
+      "stem": "若 a > b，则下列不等式一定成立的是（ ）",
+      "options": {
+        "A": "a - 1 < b - 1",
+        "B": "-a > -b",
+        "C": "a + 1 > b + 1",
+        "D": "a/2 < b/2"
+      },
+      "answer": "C"
+    },
+    {
+      "id": "obj-039",
+      "type": "single_choice",
+      "rule": "R-CHOICE-01",
+      "full_score": 3,
+      "stem": "算术平方根 √16 的值是（ ）",
+      "options": {
+        "A": "±4",
+        "B": "8",
+        "C": "2",
+        "D": "4"
+      },
+      "answer": "D"
+    },
+    {
+      "id": "obj-040",
+      "type": "single_choice",
+      "rule": "R-CHOICE-01",
+      "full_score": 3,
+      "stem": "等腰三角形的顶角为 80°，则一个底角是（ ）",
+      "options": {
+        "A": "50°",
+        "B": "80°",
+        "C": "40°",
+        "D": "100°"
+      },
+      "answer": "A"
+    },
+    {
+      "id": "obj-041",
+      "type": "single_choice",
+      "rule": "R-CHOICE-01",
+      "full_score": 3,
+      "stem": "圆的直径为 10，则半径为（ ）",
+      "options": {
+        "A": "10",
+        "B": "5",
+        "C": "20",
+        "D": "2.5"
+      },
+      "answer": "B"
+    },
+    {
+      "id": "obj-042",
+      "type": "single_choice",
+      "rule": "R-CHOICE-01",
+      "full_score": 3,
+      "stem": "数据 2, 3, 3, 5, 7 的中位数是（ ）",
+      "options": {
+        "A": "5",
+        "B": "4",
+        "C": "3",
+        "D": "7"
+      },
+      "answer": "C"
+    },
+    {
+      "id": "obj-043",
+      "type": "single_choice",
+      "rule": "R-CHOICE-01",
+      "full_score": 3,
+      "stem": "数据 1, 2, 3, 4 的平均数是（ ）",
+      "options": {
+        "A": "2",
+        "B": "3",
+        "C": "10",
+        "D": "2.5"
+      },
+      "answer": "D"
+    },
+    {
+      "id": "obj-044",
+      "type": "single_choice",
+      "rule": "R-CHOICE-01",
+      "full_score": 3,
+      "stem": "cos 60° 的值是（ ）",
+      "options": {
+        "A": "1/2",
+        "B": "√2/2",
+        "C": "√3/2",
+        "D": "1"
+      },
+      "answer": "A"
+    },
+    {
+      "id": "obj-045",
+      "type": "single_choice",
+      "rule": "R-CHOICE-01",
+      "full_score": 3,
+      "stem": "tan 45° 的值是（ ）",
+      "options": {
+        "A": "0",
+        "B": "1",
+        "C": "√3",
+        "D": "1/2"
+      },
+      "answer": "B"
+    },
+    {
+      "id": "obj-046",
+      "type": "single_choice",
+      "rule": "R-CHOICE-01",
+      "full_score": 3,
+      "stem": "掷一枚均匀骰子，点数为偶数的概率是（ ）",
+      "options": {
+        "A": "1/3",
+        "B": "1/6",
+        "C": "1/2",
+        "D": "2/3"
+      },
+      "answer": "C"
+    },
+    {
+      "id": "obj-047",
+      "type": "single_choice",
+      "rule": "R-CHOICE-01",
+      "full_score": 3,
+      "stem": "分式 1/(x - 2) 有意义的条件是（ ）",
+      "options": {
+        "A": "x > 2",
+        "B": "x = 2",
+        "C": "x ≠ 0",
+        "D": "x ≠ 2"
+      },
+      "answer": "D"
+    },
+    {
+      "id": "obj-048",
+      "type": "single_choice",
+      "rule": "R-CHOICE-01",
+      "full_score": 3,
+      "stem": "下列图形中一定是轴对称图形的是（ ）",
+      "options": {
+        "A": "圆",
+        "B": "平行四边形",
+        "C": "一般梯形",
+        "D": "一般三角形"
+      },
+      "answer": "A"
+    },
+    {
+      "id": "obj-049",
+      "type": "single_choice",
+      "rule": "R-CHOICE-01",
+      "full_score": 3,
+      "stem": "两直线平行，同位角的关系是（ ）",
+      "options": {
+        "A": "互补",
+        "B": "相等",
+        "C": "互余",
+        "D": "无法确定"
+      },
+      "answer": "B"
+    },
+    {
+      "id": "obj-050",
+      "type": "single_choice",
+      "rule": "R-CHOICE-01",
+      "full_score": 3,
+      "stem": "He ___ to school by bike every day.",
+      "options": {
+        "A": "go",
+        "B": "going",
+        "C": "goes",
+        "D": "gone"
+      },
+      "answer": "C"
+    },
+    {
+      "id": "obj-051",
+      "type": "single_choice",
+      "rule": "R-CHOICE-01",
+      "full_score": 3,
+      "stem": "There ___ a book and two pens on the desk.",
+      "options": {
+        "A": "are",
+        "B": "be",
+        "C": "am",
+        "D": "is"
+      },
+      "answer": "D"
+    },
+    {
+      "id": "obj-052",
+      "type": "multi_choice",
+      "rule": "R-CHOICE-02",
+      "full_score": 4,
+      "stem": "下列各数中，是整数的有（ ）",
+      "options": {
+        "A": "0",
+        "B": "-3",
+        "C": "1/2",
+        "D": "√2"
+      },
+      "answer": [
+        "A",
+        "B"
+      ]
+    },
+    {
+      "id": "obj-053",
+      "type": "multi_choice",
+      "rule": "R-CHOICE-02",
+      "full_score": 4,
+      "stem": "下列方程中，是一元二次方程的有（ ）",
+      "options": {
+        "B": "x^2 - 1 = 0",
+        "D": "2x^2 + x = 3",
+        "A": "2x + 1 = 0",
+        "C": "x + y = 1"
+      },
+      "answer": [
+        "B",
+        "D"
+      ]
+    },
+    {
+      "id": "obj-054",
+      "type": "multi_choice",
+      "rule": "R-CHOICE-02",
+      "full_score": 4,
+      "stem": "下列说法正确的有（ ）",
+      "options": {
+        "A": "对顶角相等",
+        "C": "两点之间线段最短",
+        "B": "同位角一定相等",
+        "D": "所有直角都互补"
+      },
+      "answer": [
+        "A",
+        "C"
+      ]
+    },
+    {
+      "id": "obj-055",
+      "type": "multi_choice",
+      "rule": "R-CHOICE-02",
+      "full_score": 4,
+      "stem": "下列点中，在直线 y = x 上的有（ ）",
+      "options": {
+        "A": "(1, 1)",
+        "D": "(-2, -2)",
+        "B": "(1, -1)",
+        "C": "(0, 2)"
+      },
+      "answer": [
+        "A",
+        "D"
+      ]
+    },
+    {
+      "id": "obj-056",
+      "type": "multi_choice",
+      "rule": "R-CHOICE-02",
+      "full_score": 4,
+      "stem": "下列图形中，内角和为 360° 的有（ ）",
+      "options": {
+        "B": "矩形",
+        "C": "平行四边形",
+        "A": "三角形",
+        "D": "五边形"
+      },
+      "answer": [
+        "B",
+        "C"
+      ]
+    },
+    {
+      "id": "obj-057",
+      "type": "multi_choice",
+      "rule": "R-CHOICE-02",
+      "full_score": 4,
+      "stem": "下列运算结果正确的有（ ）",
+      "options": {
+        "A": "a^2 · a^3 = a^5",
+        "B": "(a^2)^3 = a^6",
+        "C": "a^2 + a^3 = a^5",
+        "D": "a^6 / a^2 = a^4（a≠0）"
+      },
+      "answer": [
+        "A",
+        "B"
+      ]
+    },
+    {
+      "id": "obj-058",
+      "type": "multi_choice",
+      "rule": "R-CHOICE-02",
+      "full_score": 4,
+      "stem": "下列数中，能与 3、4 组成直角三角形三边的有（ ）",
+      "options": {
+        "A": "5",
+        "C": "√7",
+        "B": "6",
+        "D": "2"
+      },
+      "answer": [
+        "A",
+        "C"
+      ]
+    },
+    {
+      "id": "obj-059",
+      "type": "multi_choice",
+      "rule": "R-CHOICE-02",
+      "full_score": 4,
+      "stem": "下列函数中，y 随 x 增大而增大的有（ ）",
+      "options": {
+        "A": "y = 3x - 1",
+        "D": "y = x^2（x > 0）",
+        "B": "y = -2x",
+        "C": "y = 1/x（x > 0）"
+      },
+      "answer": [
+        "A",
+        "D"
+      ]
+    },
+    {
+      "id": "obj-060",
+      "type": "multi_choice",
+      "rule": "R-CHOICE-02",
+      "full_score": 4,
+      "stem": "下列关于圆的说法正确的有（ ）",
+      "options": {
+        "B": "直径是弦",
+        "D": "同弧所对的圆周角相等",
+        "A": "弦一定是直径",
+        "C": "圆心角等于圆周角的 2 倍（任意情形）"
+      },
+      "answer": [
+        "B",
+        "D"
+      ]
+    },
+    {
+      "id": "obj-061",
+      "type": "multi_choice",
+      "rule": "R-CHOICE-02",
+      "full_score": 4,
+      "stem": "下列英语句子中，时态为一般现在时的有（ ）",
+      "options": {
+        "A": "She reads every day.",
+        "C": "They play football on Sundays.",
+        "B": "He is reading now.",
+        "D": "I went there yesterday."
+      },
+      "answer": [
+        "A",
+        "C"
+      ]
+    },
+    {
+      "id": "obj-062",
+      "type": "multi_choice",
+      "rule": "R-CHOICE-02",
+      "full_score": 4,
+      "stem": "下列条件中，能判定两三角形全等的有（ ）",
+      "options": {
+        "A": "SSS",
+        "B": "SAS",
+        "C": "SSA",
+        "D": "AAA"
+      },
+      "answer": [
+        "A",
+        "B"
+      ]
+    },
+    {
+      "id": "obj-063",
+      "type": "multi_choice",
+      "rule": "R-CHOICE-02",
+      "full_score": 4,
+      "stem": "下列数据中，众数不唯一的有（ ）",
+      "options": {
+        "B": "1, 1, 2, 2, 3",
+        "D": "2, 2, 3, 3, 4",
+        "A": "1, 2, 3, 4, 5",
+        "C": "5, 5, 5, 6, 7"
+      },
+      "answer": [
+        "B",
+        "D"
+      ]
+    },
+    {
+      "id": "obj-064",
+      "type": "multi_choice",
+      "rule": "R-CHOICE-02",
+      "full_score": 4,
+      "stem": "下列式子中，值一定为正数的有（ ）",
+      "options": {
+        "A": "x^2 + 1",
+        "C": "|x| + 2",
+        "B": "x^2 - 1",
+        "D": "-x^2"
+      },
+      "answer": [
+        "A",
+        "C"
+      ]
+    },
+    {
+      "id": "obj-065",
+      "type": "expression",
+      "rule": "R-EXPR-01",
+      "full_score": 3,
+      "stem": "把 (x - 2)^2 展开：______",
+      "answer": "x^2 - 4*x + 4"
+    },
+    {
+      "id": "obj-066",
+      "type": "expression",
+      "rule": "R-EXPR-01",
+      "full_score": 3,
+      "stem": "把 x^2 - 4x + 4 因式分解：______",
+      "answer": "(x - 2)^2"
+    },
+    {
+      "id": "obj-067",
+      "type": "expression",
+      "rule": "R-EXPR-01",
+      "full_score": 3,
+      "stem": "化简 3(x - 2) + 2x：______",
+      "answer": "5*x - 6"
+    },
+    {
+      "id": "obj-068",
+      "type": "expression",
+      "rule": "R-EXPR-01",
+      "full_score": 3,
+      "stem": "化简 (x + 2)(x - 2)：______",
+      "answer": "x^2 - 4"
+    },
+    {
+      "id": "obj-069",
+      "type": "expression",
+      "rule": "R-EXPR-01",
+      "full_score": 3,
+      "stem": "把 2x^2 - 8 因式分解：______",
+      "answer": "2*(x - 2)*(x + 2)"
+    },
+    {
+      "id": "obj-070",
+      "type": "expression",
+      "rule": "R-EXPR-01",
+      "full_score": 3,
+      "stem": "化简 (x^3)^2：______",
+      "answer": "x^6"
+    },
+    {
+      "id": "obj-071",
+      "type": "expression",
+      "rule": "R-EXPR-01",
+      "full_score": 3,
+      "stem": "化简 x^5 / x^2（x ≠ 0）：______",
+      "answer": "x^3"
+    },
+    {
+      "id": "obj-072",
+      "type": "expression",
+      "rule": "R-EXPR-01",
+      "full_score": 3,
+      "stem": "把 (a + b)(a - b) 展开：______",
+      "answer": "a^2 - b^2"
+    },
+    {
+      "id": "obj-073",
+      "type": "expression",
+      "rule": "R-EXPR-01",
+      "full_score": 3,
+      "stem": "化简 4x - (2x - 3)：______",
+      "answer": "2*x + 3"
+    },
+    {
+      "id": "obj-074",
+      "type": "expression",
+      "rule": "R-EXPR-01",
+      "full_score": 3,
+      "stem": "把 x^2 + 5x + 6 因式分解：______",
+      "answer": "(x + 2)*(x + 3)"
+    },
+    {
+      "id": "obj-075",
+      "type": "fill_blank",
+      "rule": "R-FILL-01",
+      "full_score": 2,
+      "stem": "They ______ (watch) TV in the evening.",
+      "answer": "watch",
+      "aliases": []
+    },
+    {
+      "id": "obj-076",
+      "type": "fill_blank",
+      "rule": "R-FILL-01",
+      "full_score": 2,
+      "stem": "My sister ______ (have) a new bike.",
+      "answer": "has",
+      "aliases": []
+    },
+    {
+      "id": "obj-077",
+      "type": "fill_blank",
+      "rule": "R-FILL-01",
+      "full_score": 2,
+      "stem": "写出 box 的复数形式：______",
+      "answer": "boxes",
+      "aliases": []
+    },
+    {
+      "id": "obj-078",
+      "type": "fill_blank",
+      "rule": "R-FILL-01",
+      "full_score": 2,
+      "stem": "写出 child 的复数形式：______",
+      "answer": "children",
+      "aliases": []
+    },
+    {
+      "id": "obj-079",
+      "type": "fill_blank",
+      "rule": "R-FILL-01",
+      "full_score": 2,
+      "stem": "I ______ (be) a middle school student.",
+      "answer": "am",
+      "aliases": []
+    },
+    {
+      "id": "obj-080",
+      "type": "fill_blank",
+      "rule": "R-FILL-01",
+      "full_score": 2,
+      "stem": "He ______ (not like) coffee.",
+      "answer": "doesn't like",
+      "aliases": [
+        "does not like"
+      ]
+    },
+    {
+      "id": "obj-081",
+      "type": "fill_blank",
+      "rule": "R-FILL-01",
+      "full_score": 2,
+      "stem": "There ______ (be) some milk in the cup.",
+      "answer": "is",
+      "aliases": []
+    },
+    {
+      "id": "obj-082",
+      "type": "fill_blank",
+      "rule": "R-FILL-01",
+      "full_score": 2,
+      "stem": "写出 good 的比较级：______",
+      "answer": "better",
+      "aliases": []
+    },
+    {
+      "id": "obj-083",
+      "type": "fill_blank",
+      "rule": "R-FILL-01",
+      "full_score": 2,
+      "stem": "写出 big 的最高级：______",
+      "answer": "biggest",
+      "aliases": []
+    },
+    {
+      "id": "obj-084",
+      "type": "fill_blank",
+      "rule": "R-FILL-01",
+      "full_score": 2,
+      "stem": "She ______ (study) English every day.",
+      "answer": "studies",
+      "aliases": []
+    },
+    {
+      "id": "obj-085",
+      "type": "fill_blank",
+      "rule": "R-FILL-02",
+      "full_score": 2,
+      "stem": "正方形边长为 5 cm，面积是 ______ cm²",
+      "answer": "25",
+      "unit": "cm²"
+    },
+    {
+      "id": "obj-086",
+      "type": "fill_blank",
+      "rule": "R-FILL-02",
+      "full_score": 2,
+      "stem": "长方形长 8 cm、宽 3 cm，周长是 ______ cm",
+      "answer": "22",
+      "unit": "cm"
+    },
+    {
+      "id": "obj-087",
+      "type": "fill_blank",
+      "rule": "R-FILL-01",
+      "full_score": 2,
+      "stem": "圆柱底面半径 2、高 3，体积是 ______（π 取 3.14）",
+      "answer": "37.68",
+      "unit": ""
+    },
+    {
+      "id": "obj-088",
+      "type": "fill_blank",
+      "rule": "R-FILL-01",
+      "full_score": 2,
+      "stem": "等腰三角形腰长 5、底边 6，周长是 ______",
+      "answer": "16",
+      "unit": ""
+    },
+    {
+      "id": "obj-089",
+      "type": "fill_blank",
+      "rule": "R-FILL-02",
+      "full_score": 2,
+      "stem": "一桶水 12 升，用去 25%，还剩 ______ 升",
+      "answer": "9",
+      "unit": "升"
+    },
+    {
+      "id": "obj-090",
+      "type": "fill_blank",
+      "rule": "R-FILL-02",
+      "full_score": 2,
+      "stem": "某商品原价 200 元，打八折后是 ______ 元",
+      "answer": "160",
+      "unit": "元"
+    },
+    {
+      "id": "obj-091",
+      "type": "fill_blank",
+      "rule": "R-FILL-02",
+      "full_score": 2,
+      "stem": "速度 60 km/h 行驶 2.5 小时，路程是 ______ km",
+      "answer": "150",
+      "unit": "km"
+    },
+    {
+      "id": "obj-092",
+      "type": "numeric",
+      "rule": "R-NUM-01",
+      "full_score": 3,
+      "stem": "计算 3^2 + 4^2 的值是 ______",
+      "answer": "25"
+    },
+    {
+      "id": "obj-093",
+      "type": "numeric",
+      "rule": "R-NUM-01",
+      "full_score": 3,
+      "stem": "计算 (-5) + 8 的值是 ______",
+      "answer": "3"
+    },
+    {
+      "id": "obj-094",
+      "type": "numeric",
+      "rule": "R-NUM-01",
+      "full_score": 3,
+      "stem": "计算 7 - (-3) 的值是 ______",
+      "answer": "10"
+    },
+    {
+      "id": "obj-095",
+      "type": "numeric",
+      "rule": "R-NUM-01",
+      "full_score": 3,
+      "stem": "方程 3x = 12 的解是 x = ______",
+      "answer": "4"
+    },
+    {
+      "id": "obj-096",
+      "type": "numeric",
+      "rule": "R-NUM-01",
+      "full_score": 3,
+      "stem": "一元二次方程 x^2 - 9 = 0 的正根是 ______",
+      "answer": "3"
+    },
+    {
+      "id": "obj-097",
+      "type": "numeric",
+      "rule": "R-NUM-01",
+      "full_score": 3,
+      "stem": "把 5/8 化成小数是 ______",
+      "answer": "0.625"
+    },
+    {
+      "id": "obj-098",
+      "type": "numeric",
+      "rule": "R-NUM-01",
+      "full_score": 3,
+      "stem": "半径为 2 的圆，面积是 ______（π 取 3.14）",
+      "answer": "12.56"
+    },
+    {
+      "id": "obj-099",
+      "type": "numeric",
+      "rule": "R-NUM-01",
+      "full_score": 3,
+      "stem": "一个数的 30% 是 15，这个数是 ______",
+      "answer": "50"
+    },
+    {
+      "id": "obj-100",
+      "type": "numeric",
+      "rule": "R-NUM-01",
+      "full_score": 3,
+      "stem": "数据 4, 6, 8, 10, 12 的平均数是 ______",
+      "answer": "8"
+    }
   ],
   "subjective": [
-    { "id": "subj-001", "rule": "R-SUBJ-01", "full_score": 8,
+    {
+      "id": "subj-001",
+      "rule": "R-SUBJ-01",
+      "full_score": 8,
       "stem": "已知二次函数 y = x^2 - 4x + 3，求它的顶点坐标与最小值。",
       "points": [
-        { "id": "p1", "point": "写出对称轴公式或配方过程", "score": 2 },
-        { "id": "p2", "point": "求出顶点坐标 (2, -1)", "score": 3 },
-        { "id": "p3", "point": "说明最小值为 -1", "score": 2 },
-        { "id": "p4", "point": "过程书写规范、单位与符号正确", "score": 1 }
+        {
+          "id": "p1",
+          "point": "写出对称轴公式或配方过程",
+          "score": 2
+        },
+        {
+          "id": "p2",
+          "point": "求出顶点坐标 (2, -1)",
+          "score": 3
+        },
+        {
+          "id": "p3",
+          "point": "说明最小值为 -1",
+          "score": 2
+        },
+        {
+          "id": "p4",
+          "point": "过程书写规范、单位与符号正确",
+          "score": 1
+        }
       ],
       "samples": [
-        { "answer": "对称轴 x = -b/(2a) = 2，代入得 y = 4 - 8 + 3 = -1，所以顶点是 (2, -1)，最小值是 -1。",
-          "expected_score": 8, "expected_hits": ["p1", "p2", "p3", "p4"] },
-        { "answer": "顶点是 (2, -1)，最小值 -1。", "expected_score": 5, "expected_hits": ["p2", "p3"] },
-        { "answer": "对称轴是 x = 2。", "expected_score": 2, "expected_hits": ["p1"] }
-      ] },
-    { "id": "subj-002", "rule": "R-SUBJ-01", "full_score": 8,
+        {
+          "answer": "对称轴 x = -b/(2a) = 2，代入得 y = 4 - 8 + 3 = -1，所以顶点是 (2, -1)，最小值是 -1。",
+          "expected_score": 8,
+          "expected_hits": [
+            "p1",
+            "p2",
+            "p3",
+            "p4"
+          ]
+        },
+        {
+          "answer": "顶点是 (2, -1)，最小值 -1。",
+          "expected_score": 5,
+          "expected_hits": [
+            "p2",
+            "p3"
+          ]
+        },
+        {
+          "answer": "对称轴是 x = 2。",
+          "expected_score": 2,
+          "expected_hits": [
+            "p1"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "subj-002",
+      "rule": "R-SUBJ-01",
+      "full_score": 8,
       "stem": "解方程 x^2 - 5x + 6 = 0。",
       "points": [
-        { "id": "p1", "point": "正确因式分解为 (x-2)(x-3)=0", "score": 3 },
-        { "id": "p2", "point": "得出 x = 2", "score": 2 },
-        { "id": "p3", "point": "得出 x = 3", "score": 2 },
-        { "id": "p4", "point": "书写规范、结论完整", "score": 1 }
+        {
+          "id": "p1",
+          "point": "正确因式分解为 (x-2)(x-3)=0",
+          "score": 3
+        },
+        {
+          "id": "p2",
+          "point": "得出 x = 2",
+          "score": 2
+        },
+        {
+          "id": "p3",
+          "point": "得出 x = 3",
+          "score": 2
+        },
+        {
+          "id": "p4",
+          "point": "书写规范、结论完整",
+          "score": 1
+        }
       ],
       "samples": [
-        { "answer": "x^2 - 5x + 6 = (x-2)(x-3) = 0，所以 x = 2 或 x = 3。",
-          "expected_score": 8, "expected_hits": ["p1", "p2", "p3", "p4"] },
-        { "answer": "x = 2 或 x = 3。", "expected_score": 4, "expected_hits": ["p2", "p3"] }
-      ] },
-    { "id": "subj-003", "rule": "R-SUBJ-01", "full_score": 8,
+        {
+          "answer": "x^2 - 5x + 6 = (x-2)(x-3) = 0，所以 x = 2 或 x = 3。",
+          "expected_score": 8,
+          "expected_hits": [
+            "p1",
+            "p2",
+            "p3",
+            "p4"
+          ]
+        },
+        {
+          "answer": "x = 2 或 x = 3。",
+          "expected_score": 4,
+          "expected_hits": [
+            "p2",
+            "p3"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "subj-003",
+      "rule": "R-SUBJ-01",
+      "full_score": 8,
       "stem": "用 5 句话介绍你的学校生活（英文）。",
       "points": [
-        { "id": "p1", "point": "语法与时态基本正确", "score": 3 },
-        { "id": "p2", "point": "词汇使用恰当、有一定丰富度", "score": 2 },
-        { "id": "p3", "point": "内容完整（学校、课程、活动）", "score": 2 },
-        { "id": "p4", "point": "拼写与标点规范", "score": 1 }
+        {
+          "id": "p1",
+          "point": "语法与时态基本正确",
+          "score": 3
+        },
+        {
+          "id": "p2",
+          "point": "词汇使用恰当、有一定丰富度",
+          "score": 2
+        },
+        {
+          "id": "p3",
+          "point": "内容完整（学校、课程、活动）",
+          "score": 2
+        },
+        {
+          "id": "p4",
+          "point": "拼写与标点规范",
+          "score": 1
+        }
       ],
       "samples": [
-        { "answer": "I study in a middle school. There are many subjects. I like English best. After class I play basketball. My teachers are kind.",
-          "expected_score": 8, "expected_hits": ["p1", "p2", "p3", "p4"] },
-        { "answer": "I study in school. I like English. I play basketball.",
-          "expected_score": 5, "expected_hits": ["p1", "p3"] }
-      ] },
-    { "id": "subj-004", "rule": "R-SUBJ-01", "full_score": 8,
+        {
+          "answer": "I study in a middle school. There are many subjects. I like English best. After class I play basketball. My teachers are kind.",
+          "expected_score": 8,
+          "expected_hits": [
+            "p1",
+            "p2",
+            "p3",
+            "p4"
+          ]
+        },
+        {
+          "answer": "I study in school. I like English. I play basketball.",
+          "expected_score": 5,
+          "expected_hits": [
+            "p1",
+            "p3"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "subj-004",
+      "rule": "R-SUBJ-01",
+      "full_score": 8,
       "stem": "说明一次函数与反比例函数的区别（从表达式、图像、增减性三方面）。",
       "points": [
-        { "id": "p1", "point": "表达式形式：y=kx+b 与 y=k/x", "score": 2 },
-        { "id": "p2", "point": "图像：直线与双曲线", "score": 2 },
-        { "id": "p3", "point": "增减性：一次函数单调，反比例函数在每一支上单调", "score": 2 },
-        { "id": "p4", "point": "举例恰当", "score": 2 }
+        {
+          "id": "p1",
+          "point": "表达式形式：y=kx+b 与 y=k/x",
+          "score": 2
+        },
+        {
+          "id": "p2",
+          "point": "图像：直线与双曲线",
+          "score": 2
+        },
+        {
+          "id": "p3",
+          "point": "增减性：一次函数单调，反比例函数在每一支上单调",
+          "score": 2
+        },
+        {
+          "id": "p4",
+          "point": "举例恰当",
+          "score": 2
+        }
       ],
       "samples": [
-        { "answer": "一次函数是 y=kx+b，图像是直线，整体单调；反比例函数是 y=k/x，图像是双曲线，在每一支上单调。例如 y=2x 和 y=2/x。",
-          "expected_score": 8, "expected_hits": ["p1", "p2", "p3", "p4"] }
-      ] },
-    { "id": "subj-005", "rule": "R-SUBJ-01", "full_score": 8,
+        {
+          "answer": "一次函数是 y=kx+b，图像是直线，整体单调；反比例函数是 y=k/x，图像是双曲线，在每一支上单调。例如 y=2x 和 y=2/x。",
+          "expected_score": 8,
+          "expected_hits": [
+            "p1",
+            "p2",
+            "p3",
+            "p4"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "subj-005",
+      "rule": "R-SUBJ-01",
+      "full_score": 8,
       "stem": "证明：三角形三个内角之和为 180°。",
       "points": [
-        { "id": "p1", "point": "作出恰当的辅助线（过顶点作对边平行线）", "score": 2 },
-        { "id": "p2", "point": "正确使用平行线的性质（同位角、内错角相等）", "score": 3 },
-        { "id": "p3", "point": "得出结论并说明理由", "score": 2 },
-        { "id": "p4", "point": "书写与图形标注规范", "score": 1 }
+        {
+          "id": "p1",
+          "point": "作出恰当的辅助线（过顶点作对边平行线）",
+          "score": 2
+        },
+        {
+          "id": "p2",
+          "point": "正确使用平行线的性质（同位角、内错角相等）",
+          "score": 3
+        },
+        {
+          "id": "p3",
+          "point": "得出结论并说明理由",
+          "score": 2
+        },
+        {
+          "id": "p4",
+          "point": "书写与图形标注规范",
+          "score": 1
+        }
       ],
       "samples": [
-        { "answer": "过点 A 作 DE ∥ BC，则∠B=∠DAB，∠C=∠EAC，又∠DAB+∠A+∠EAC=180°，所以三角形内角和为 180°。",
-          "expected_score": 8, "expected_hits": ["p1", "p2", "p3", "p4"] }
-      ] },
-    { "id": "subj-006", "rule": "R-SUBJ-01", "full_score": 8,
+        {
+          "answer": "过点 A 作 DE ∥ BC，则∠B=∠DAB，∠C=∠EAC，又∠DAB+∠A+∠EAC=180°，所以三角形内角和为 180°。",
+          "expected_score": 8,
+          "expected_hits": [
+            "p1",
+            "p2",
+            "p3",
+            "p4"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "subj-006",
+      "rule": "R-SUBJ-01",
+      "full_score": 8,
       "stem": "看图写话：用 5 句话描述图片内容（英文）。",
       "points": [
-        { "id": "p1", "point": "时态与主谓一致正确", "score": 3 },
-        { "id": "p2", "point": "描述覆盖图中主要元素", "score": 3 },
-        { "id": "p3", "point": "句子之间有衔接", "score": 2 }
+        {
+          "id": "p1",
+          "point": "时态与主谓一致正确",
+          "score": 3
+        },
+        {
+          "id": "p2",
+          "point": "描述覆盖图中主要元素",
+          "score": 3
+        },
+        {
+          "id": "p3",
+          "point": "句子之间有衔接",
+          "score": 2
+        }
       ],
       "samples": [
-        { "answer": "There are three students in the picture. They are reading books in the library. A girl is writing notes. The teacher is helping them. It is a quiet afternoon.",
-          "expected_score": 8, "expected_hits": ["p1", "p2", "p3"] }
-      ] }
+        {
+          "answer": "There are three students in the picture. They are reading books in the library. A girl is writing notes. The teacher is helping them. It is a quiet afternoon.",
+          "expected_score": 8,
+          "expected_hits": [
+            "p1",
+            "p2",
+            "p3"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "subj-007",
+      "rule": "R-SUBJ-01",
+      "full_score": 8,
+      "stem": "已知一次函数 y = 2x - 4，求它与坐标轴围成的三角形面积。",
+      "points": [
+        {
+          "id": "p1",
+          "point": "求出与 x 轴交点 (2, 0)",
+          "score": 2
+        },
+        {
+          "id": "p2",
+          "point": "求出与 y 轴交点 (0, -4)",
+          "score": 2
+        },
+        {
+          "id": "p3",
+          "point": "写出直角三角形两直角边长为 2 和 4",
+          "score": 2
+        },
+        {
+          "id": "p4",
+          "point": "算出面积 4",
+          "score": 2
+        }
+      ],
+      "samples": [
+        {
+          "answer": "令 y=0 得 x=2，交 x 轴于 (2,0)；令 x=0 得 y=-4，交 y 轴于 (0,-4)。两直角边长分别为 2 和 4，面积 = 1/2 × 2 × 4 = 4。",
+          "expected_score": 8,
+          "expected_hits": [
+            "p1",
+            "p2",
+            "p3",
+            "p4"
+          ]
+        },
+        {
+          "answer": "与 x 轴交于 (2, 0)，与 y 轴交于 (0, -4)，面积是 4。",
+          "expected_score": 6,
+          "expected_hits": [
+            "p1",
+            "p2",
+            "p4"
+          ]
+        },
+        {
+          "answer": "与 x 轴交点 (2, 0)。",
+          "expected_score": 2,
+          "expected_hits": [
+            "p1"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "subj-008",
+      "rule": "R-SUBJ-01",
+      "full_score": 8,
+      "stem": "化简并求值：(x + 2)^2 - x(x + 4)，其中 x = 3。",
+      "points": [
+        {
+          "id": "p1",
+          "point": "展开 (x + 2)^2 = x^2 + 4x + 4",
+          "score": 3
+        },
+        {
+          "id": "p2",
+          "point": "展开 x(x + 4) = x^2 + 4x",
+          "score": 2
+        },
+        {
+          "id": "p3",
+          "point": "合并同类项得 4",
+          "score": 2
+        },
+        {
+          "id": "p4",
+          "point": "代入或不代入均得 4，结果与 x 无关",
+          "score": 1
+        }
+      ],
+      "samples": [
+        {
+          "answer": "(x+2)^2 = x^2 + 4x + 4，x(x+4) = x^2 + 4x，相减得 4，与 x 无关，所以值是 4。",
+          "expected_score": 8,
+          "expected_hits": [
+            "p1",
+            "p2",
+            "p3",
+            "p4"
+          ]
+        },
+        {
+          "answer": "x^2 + 4x + 4 - x^2 - 4x = 4。",
+          "expected_score": 7,
+          "expected_hits": [
+            "p1",
+            "p2",
+            "p3"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "subj-009",
+      "rule": "R-SUBJ-01",
+      "full_score": 8,
+      "stem": "请用 4 句话说明为什么三角形内角和是 180°（可画平行线辅助说明）。",
+      "points": [
+        {
+          "id": "p1",
+          "point": "过顶点作底边的平行线",
+          "score": 2
+        },
+        {
+          "id": "p2",
+          "point": "利用平行线的内错角相等把两个底角移到顶点处",
+          "score": 3
+        },
+        {
+          "id": "p3",
+          "point": "三个角合成一个平角",
+          "score": 2
+        },
+        {
+          "id": "p4",
+          "point": "得出内角和为 180°",
+          "score": 1
+        }
+      ],
+      "samples": [
+        {
+          "answer": "过顶点作底边平行线，由内错角相等把两个底角移到顶点处，三个角拼成平角 180°，所以三角形内角和是 180°。",
+          "expected_score": 8,
+          "expected_hits": [
+            "p1",
+            "p2",
+            "p3",
+            "p4"
+          ]
+        },
+        {
+          "answer": "三个角拼成平角 180°，所以内角和是 180°。",
+          "expected_score": 3,
+          "expected_hits": [
+            "p3",
+            "p4"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "subj-010",
+      "rule": "R-SUBJ-01",
+      "full_score": 8,
+      "stem": "Write 4 sentences about your favourite subject and give two reasons.",
+      "points": [
+        {
+          "id": "p1",
+          "point": "说出最喜欢的学科名称",
+          "score": 2
+        },
+        {
+          "id": "p2",
+          "point": "给出第一个理由",
+          "score": 2
+        },
+        {
+          "id": "p3",
+          "point": "给出第二个理由",
+          "score": 2
+        },
+        {
+          "id": "p4",
+          "point": "至少 4 句话且语法基本正确",
+          "score": 2
+        }
+      ],
+      "samples": [
+        {
+          "answer": "My favourite subject is maths. I like it because it is useful. Also, I enjoy solving difficult problems. I want to be an engineer in the future.",
+          "expected_score": 8,
+          "expected_hits": [
+            "p1",
+            "p2",
+            "p3",
+            "p4"
+          ]
+        },
+        {
+          "answer": "My favourite subject is maths. I like it because it is useful.",
+          "expected_score": 4,
+          "expected_hits": [
+            "p1",
+            "p2"
+          ]
+        }
+      ]
+    }
   ]
 }
