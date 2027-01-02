@@ -132,6 +132,23 @@ async def selfcheck(question_id: str, session: AsyncSession = Depends(get_sessio
     return ok(await service.selfcheck_question(session, question_id))
 
 
+@questions_router.post("/{question_id}/explain")
+async def explain(
+    question_id: str,
+    with_figure: bool = Query(True, description="是否同时生成配图"),
+    session: AsyncSession = Depends(get_session),
+):
+    """题目解析：结构化讲解（答案/思路/步骤/易错点）+ 自动配图（文字转图）。
+
+    配图走 figure-spec@2.0 的 diagram 规格，经确定性校验后才返回；校验不过则去掉图并说明原因。
+    """
+
+    from app.modules.exam import explain as explain_service
+
+    question = await service.get_question(session, question_id)
+    return ok(await explain_service.explain_question(session, question, with_figure=with_figure))
+
+
 @questions_router.post("/{question_id}/review")
 async def review(question_id: str, req: ReviewRequest, session: AsyncSession = Depends(get_session)):
     """教师审题：通过后可组卷，退回则不可用；每次审题留痕。"""

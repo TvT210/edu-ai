@@ -209,6 +209,7 @@
 | POST | `/questions/generate` | 知识点、难度、数量、题型、`provider`、`with_figure`（是否配图）、`figure_mode`(auto\|coordinate\|geometry) | `questions[]`（入库待审）、`rejected[]`（自检未过，**不入库**）、`figure_rejected[]`（图没过校验，**去掉图但题目入库**） | ✅ 已实现 |
 | GET | `/questions/{id}/selfcheck` | — | 自检结果（答案自洽/查重/难度/分值） | ✅ 已实现 |
 | POST | `/questions/{id}/review` | `reviewer`、`conclusion`(pass\|reject)、`comment`、可选修改 | 题目 + 审题记录 | ✅ 已实现 |
+| POST | `/questions/{id}/explain` | 可选 query `with_figure`(默认 true) | 题目解析：`answer`/`summary`/`steps[]`/`pitfalls[]`/`knowledge[]` + `figure`（`spec` 与 `computed`，figure-spec@2.0 `kind=diagram`）；配图经 `figure.engine` 校验不过则 `figure=null` 且 `degraded=true` + `reason` | ✅ 已实现 |
 | POST | `/papers/compose` | `title`、`subject`、`blueprint`（题型配额、难度配比、知识点范围） | 试卷草稿（题号、分值） | ✅ 已实现 |
 | GET | `/papers` | subject、limit | 试卷草稿列表 | ✅ 已实现 |
 | GET | `/papers/{id}` | — | 试卷草稿预览 | ✅ 已实现 |
@@ -513,3 +514,4 @@
 | v0.1.17 | 2027-01-01 | 补 `GET /assignments`（可选 `class_id`/`subject`/`limit`），返回作业摘要列表（不含标准答案），闭环 O-13；新增 `GET /knowledge/mastery-cache`（看板直读缓存，缺失/过期自动回算），闭环 O-17 | A |
 | v0.1.18 | 2027-01-02 | 题库搭建（一次读题、组卷零重复读题）：新增 `POST /questions/import-pdf`（切题→标准化→去重校验→PDF 内嵌图片原始字节流无损抽取与题号绑定）、`GET /questions/matrix`（题库矩阵直查）、`GET /questions/{id}/images`、`GET /question-images/{id}/raw`；`questions` 增 `source_hash`/`image_paths`，新增 `question_images` 表 | A |
 | v0.1.19 | 2027-01-02 | 题库批量导入：新增 `POST /questions/import-docx`（DOCX 内嵌图片原始字节流无损抽取与段落题号绑定）、`edagent/tools/docx_images.py` 与批量导入脚本 `tools/import_papers_batch.py`；从百度网盘导入数学、物理各 10 套原始试卷（20 份） | A |
+| v0.1.20 | 2027-01-02 | 题目解析（图文结合）：新增 `POST /questions/{id}/explain`（结构化讲解 + 自动配图）；`figure-spec` 升 2.0.0：新增 `diagram` 类型与 `arrows`/`ellipses`/`polylines`/`fulcrums` 图元、`axes.show`；补静态渲染器 `tools/figure_svg.py` 与效果图脚本 `tools/render_explain_cards.py` | A |
