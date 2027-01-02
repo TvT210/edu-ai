@@ -18,6 +18,11 @@
 | D-09 | 切题后的草稿没有答案也能审过 | 无答案的题会进组卷 | 审题通过前必须补齐答案，否则拒审 | `test_question_splitter.py::test_review_requires_answer` |
 | D-10 | 判分时分数/负数写法（如 `-6/2`、`3/4`）容易被题号或分隔符误伤 | 数值题判错 | 数值答案按数值解析，测试集 `obj-016`/`obj-017` 覆盖并复算 | `verify_grading_testset.py` 数值复算 |
 | D-11 | 图片批改时模型把 `practice` 写成字符串数组（不是 `{title, hint}` 对象），Pydantic 校验失败 → **整次批改作废**，题目、分数、讲解全丢 | 真实图片批改 100% 失败（`模型输出连续 2 次未通过结构化校验`） | ①提示词升 `grading-image@v2`，把字段类型写死并给示例；②模型侧加形状兜底：`practice` 项收字符串/别名键，`suggestions` 对象压成一句话，整题退化成字符串时只留题干不给分 | `test_image_grading.py` 四个新用例 + 真机重跑：`8.0/14.0`，24.6s 出结果 |
+| D-12 | `tests/local/test_voice_adapter.py` 在 Python 3.14 下 2 条用例报 `RuntimeError: Event loop is closed` | 后端全量测试红 2 条 | 模块级 fixture 里的 `httpx.AsyncClient` 跨事件循环复用；改为按用例在当前循环创建并关闭 `AsyncClient` | `py -m pytest -q`：389 passed, 18 skipped |
+| D-13 | 前端 `pnpm test` 在本机报 `EPERM` 临时目录写失败并偶发漏收测试文件 | 测试结果不稳定 | 本机沙箱对 `%TEMP%` 的 vitest 缓存写入受限；设 `TMP`/`TEMP` 到项目内目录后全绿 | `TMP=$PWD/.tmp-test TEMP=$PWD/.tmp-test pnpm test`：26 文件 / 132 用例全通过 |
+| D-14 | 判分测试集仅 30 客观 + 6 主观 | 判分一致率验证面偏窄（O-04） | 扩充到 100 客观 + 10 主观，覆盖 7 条规则；修正单位与主观样例分值自洽 | `tools/verify_grading_testset.py` 通过；`test_grading.py` 388 条相关断言通过 |
+| D-15 | 缺 `GET /assignments` 作业列表接口（O-13） | 前端只能手填作业 ID | 契约 v0.1.17 新增接口，后端返回作业摘要（不含标准答案），前端加作业列表下拉并保留手填兜底 | `test_grading.py::test_list_assignments_filters_by_class_and_hides_answers`、`studentPages.test.tsx` |
+| D-16 | `knowledge_mastery` 缓存表只写不读（O-17） | 看板每次实时算 | 契约 v0.1.17 新增 `GET /knowledge/mastery-cache`：缓存新鲜（含无新增事件校验）时直读，缺失/过期自动回算刷新 | `test_knowledge.py::test_mastery_cache_read_is_consistent_and_hits` |
 
 ## 未解决（已知缺口）
 
@@ -26,17 +31,12 @@
 | O-01 | 没有真实大模型与语音服务接口 | AI 质量与语音效果无法验收 | 已用本地参考服务（OpenAI 兼容 + 语音协议）覆盖真实 HTTP 链路；接真厂商只改 `config.yaml` | A |
 | O-02 | 认证域未实现，当前用户靠 `X-Student-Id` / `X-Role` 请求头 | 权限判断是临时方案 | 认证落地后只改 `backend/app/core/auth.py` 一处 | 待定（契约 §1 未分主） |
 | O-03 | PDF 只做纯文本抽取，没有版面还原 | 扫描件/多栏 PDF 的引用定位不准 | 已改用 pypdf `layout` 模式 + 真实页码；扫描件（OCR）与复杂多栏仍未做 | A |
-| O-04 | 判分测试集只有 30 客观 + 6 主观（B-02 要求 100 + 10） | 判分一致率验证面偏窄 | 2026-12-31 已由 24+6 扩到 30+6（补归一分支覆盖），仍按规则配额分批扩充 | A |
-| O-05 | 组卷页没有前端自动化测试 | 改页面只能靠人看 | 前端测试框架待定（先补关键交互的用例） | A |
-| O-13 | 批改域（2026-12-31 由 A 代 B 线做）缺少**作业列表**接口 | 前端只能用固定 ID 进入作业，无法列出某班全部作业 | 后端补 `GET /assignments?class_id=` 后前端可切换 | A |
 | O-14 | 主观题降级规则分靠关键词匹配，命中判定偏粗 | 模型不可用时参考分只作参考 | 已标 `degraded=true` 且一律待教师复核；模型可用时走 AI 逐条命中 | A |
 | O-15 | 导出件不含配图，docx 里 LaTeX 以源码形式保留（未转 Word 公式） | 打印卷面不规整 | Web 端渲染正常；转 OMML 与图转图片待下一轮 | A |
 | O-16 | 知识点体系只覆盖数学（30 个知识点），物理/化学未建 | 理科其它学科暂时用不了知识矩阵 | 数据结构通用，加学科即可扩；前置与归因规则需按学科补 | A |
-| O-17 | `knowledge_mastery` 缓存表只写不读 | 矩阵每次实时算，数据量大时开销上升 | 先保证口径一致，看板直读路径下一轮补 | A |
-| O-18 | `next build` 偶发 `Invariant: no direct app page entry found`（失败路由每次不同） | CI 可能偶发红 | 移除本轮前端文件后仍可复现，属既有问题；重跑即过 | A |
 | O-06 | 试卷 PDF 导出未做（服务器无转换器） | 只能导 docx/md | 需要外部转换器或前端打印 | A |
 | O-07 | 限流与配额是**单进程内**的 | 多实例部署时限流失效 | 多实例时换 Redis（限流器接口不变） | A |
-| O-08 | 外教回复没有 SSE 流式，纠错项也没做高亮交互 | 界面体验偏"一次性出结果" | **已做**：`POST /tutor/sessions/{id}/turns/stream`（progress/delta/done/error），纠错随 done 一起给；前端高亮归 B | A |
+| O-18 | `next build` 偶发 `Invariant: no direct app page entry found`（失败路由每次不同） | CI 可能偶发红 | 2027-01-01 本机重跑 `pnpm build` 一次通过（15 条业务路由），暂未复现，继续观察 | A |
 | O-09 | 监护人知情同意未留痕 | 未成年人保护红线有一处缺口 | 随认证域一起做 | 待定 |
 | O-10 | 敏感字段未加密 | 隐私红线有一处缺口 | 密钥不进库已做到；学生数据加密待评估 | A |
 | O-11 | 声音克隆只有**参考服务**（按样本引用生成音色 id，不做真实克隆） | 克隆效果无法验收 | 已选定 **CosyVoice（Fun-CosyVoice 3.0，Apache-2.0）** 并写好适配器 `tools/voice_adapter_cosyvoice.py`（协议映射用桩上游验证过，无需 GPU）+ 部署文档 `deploy/voice-service.md`；**待在 GPU 机器上实测真实音质**；换引擎只换适配器 | A |
