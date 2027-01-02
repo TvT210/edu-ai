@@ -25,7 +25,7 @@ sys.path.insert(0, str(TOOLS))
 sys.path.insert(0, str(BACKEND))
 os.chdir(BACKEND)
 
-from figure_svg import render_figure_svg  # noqa: E402
+from figure_svg import render_figure_svg, render_overlay_svg  # noqa: E402
 
 CASES = [
     ("f36d5f510982427c814f7a36d726490a", "case-01-orbital-transfer", "空间站变轨"),
@@ -187,7 +187,26 @@ def build_html(
     )
 
     figure = result.get("figure")
-    if figure and figure.get("spec"):
+    mode = str((figure or {}).get("mode") or result.get("figure_mode") or "")
+    if figure and mode == "overlay" and images:
+        layer = figure.get("layer") or figure.get("spec") or {}
+        svg = render_overlay_svg(
+            images[0]["data_uri"],
+            images[0].get("width") or 1,
+            images[0].get("height") or 1,
+            layer,
+            width=740,
+        )
+        caption = (
+            '<div class="fig-caption"><span>原图叠加模式（CV 结构识别 + 模型定位）｜在原图上直接标注，不改动原图结构</span>'
+            '<span class="ok">✓ 叠加</span></div>'
+        )
+        figure_html = (
+            '<div class="card figure-card">'
+            '<div class="fig-head"><div class="fig-title">解析配图</div><span class="kicker">ORIGINAL + OVERLAY</span></div>'
+            f'<div class="fig-svg">{svg}</div>{caption}</div>'
+        )
+    elif figure and figure.get("spec"):
         spec = figure["spec"]
         computed = figure.get("computed") or {}
         svg = render_figure_svg(spec, computed, width=740)
@@ -207,13 +226,20 @@ def build_html(
             if n:
                 counts.append(f"{label} {n}")
         fig_title = html.escape(str(spec.get("title") or case_title + " · 解析示意图"))
+        if mode.startswith("template:"):
+            tpl_name = html.escape(mode.split(":", 1)[1])
+            kicker = "TEMPLATE → DIAGRAM"
+            lead = f"确定性构图模板 {tpl_name}｜按原题结构精确重绘（figure-spec@2.0）"
+        else:
+            kicker = "TEXT → DIAGRAM"
+            lead = f"AI 自动配图（figure-spec@2.0 · {html.escape(str(computed.get('tool_version') or ''))}）"
         caption = (
-            f'<div class="fig-caption"><span>AI 自动配图（figure-spec@2.0 · {html.escape(str(computed.get("tool_version") or ""))}）'
+            f'<div class="fig-caption"><span>{lead}'
             f'｜{" · ".join(counts)}｜figure engine 校验通过</span><span class="ok">✓ 通过</span></div>'
         )
         figure_html = (
             '<div class="card figure-card">'
-            '<div class="fig-head"><div class="fig-title">解析配图</div><span class="kicker">TEXT → DIAGRAM</span></div>'
+            f'<div class="fig-head"><div class="fig-title">{fig_title}</div><span class="kicker">{kicker}</span></div>'
             f'<div class="fig-svg">{svg}</div>{caption}</div>'
         )
     else:
@@ -355,7 +381,16 @@ async def run_explain() -> list[dict]:
             for meta in img_resp.json().get("data") or []:
                 raw = await client.get(f"/api/v1/question-images/{meta['id']}/raw")
                 if raw.status_code == 200 and raw.content:
-                    images.append({"mime": "image/png", "b64": base64.b64encode(raw.content).decode("ascii")})
+                    b64 = base64.b64encode(raw.content).decode("ascii")
+                    images.append(
+                        {
+                            "mime": "image/png",
+                            "b64": b64,
+                            "data_uri": f"data:image/png;base64,{b64}",
+                            "width": int(meta.get("width") or 0),
+                            "height": int(meta.get("height") or 0),
+                        }
+                    )
 
             resp = await client.post(f"/api/v1/questions/{qid}/explain")
             body = resp.json()

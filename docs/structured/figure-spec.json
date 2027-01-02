@@ -1,15 +1,30 @@
 {
-  "version": "figure-spec@2.0.0",
+  "version": "figure-spec@2.1.0",
   "owner": "A（口径冻结：制图引擎、题目带图、前端渲染都以此为准）",
   "note": "统一图形规格。前端只渲染不计算；后端负责采样、交点、刻度建议与确定性校验。一张图 = 一个 spec，可直接嵌进题目（questions.figure 字段），也用于题目解析的自动配图（diagram）。",
-  "kinds": ["coordinate", "geometry", "hybrid", "diagram"],
+  "kinds": [
+    "coordinate",
+    "geometry",
+    "hybrid",
+    "diagram"
+  ],
   "kinds_note": "coordinate=函数坐标图；geometry=纯几何；hybrid=函数+几何；diagram=物理/工程示意图（默认不画坐标轴，axes.show=false）",
   "spec": {
     "kind": "coordinate | geometry | hybrid | diagram",
     "title": "图题说明（可选，显示在图上方）",
     "axes": {
-      "x": { "min": -10, "max": 10, "label": "x", "ticks": 1 },
-      "y": { "min": -10, "max": 10, "label": "y", "ticks": 1 },
+      "x": {
+        "min": -10,
+        "max": 10,
+        "label": "x",
+        "ticks": 1
+      },
+      "y": {
+        "min": -10,
+        "max": 10,
+        "label": "y",
+        "ticks": 1
+      },
       "grid": true,
       "origin": true,
       "show": true,
@@ -24,45 +39,184 @@
         "style": "solid",
         "token": "primary",
         "visible": true,
-        "domain": [-10, 10],
+        "domain": [
+          -10,
+          10
+        ],
         "params": [
-          { "name": "a", "value": 1, "min": 0.5, "max": 3, "step": 0.5, "label": "a" }
+          {
+            "name": "a",
+            "value": 1,
+            "min": 0.5,
+            "max": 3,
+            "step": 0.5,
+            "label": "a"
+          }
         ]
       }
     ],
     "points": [
-      { "id": "A", "x": 1, "y": 0, "label": "A", "token": "accent", "kind": "point" }
+      {
+        "id": "A",
+        "x": 1,
+        "y": 0,
+        "label": "A",
+        "token": "accent",
+        "kind": "point"
+      }
     ],
     "segments": [
-      { "id": "s1", "from": [0, 0], "to": [4, 0], "label": "AB", "token": "info", "style": "solid" }
+      {
+        "id": "s1",
+        "from": [
+          0,
+          0
+        ],
+        "to": [
+          4,
+          0
+        ],
+        "label": "AB",
+        "token": "info",
+        "style": "solid"
+      }
     ],
     "polygons": [
-      { "id": "p1", "points": [[0, 0], [4, 0], [0, 3]], "label": "△ABC", "token": "warning" }
+      {
+        "id": "p1",
+        "points": [
+          [
+            0,
+            0
+          ],
+          [
+            4,
+            0
+          ],
+          [
+            0,
+            3
+          ]
+        ],
+        "label": "△ABC",
+        "token": "warning"
+      }
     ],
     "circles": [
-      { "id": "c1", "center": [0, 0], "radius": 2, "label": "⊙O", "token": "danger" }
+      {
+        "id": "c1",
+        "center": [
+          0,
+          0
+        ],
+        "radius": 2,
+        "label": "⊙O",
+        "token": "danger"
+      }
     ],
     "arrows": [
-      { "id": "F1", "from": [0, 0], "to": [0, -2], "label": "F₁", "token": "danger", "style": "solid" }
+      {
+        "id": "F1",
+        "from": [
+          0,
+          0
+        ],
+        "to": [
+          0,
+          -2
+        ],
+        "label": "F₁",
+        "token": "danger",
+        "style": "solid"
+      }
     ],
     "ellipses": [
-      { "id": "orbit", "center": [0, 0], "rx": 5, "ry": 3, "rotation": 0, "label": "轨道", "token": "info", "style": "dashed" }
+      {
+        "id": "orbit",
+        "center": [
+          0,
+          0
+        ],
+        "rx": 5,
+        "ry": 3,
+        "rotation": 0,
+        "label": "轨道",
+        "token": "info",
+        "style": "dashed"
+      }
     ],
     "polylines": [
-      { "id": "spring", "points": [[-2, 0], [-1.8, 0.3], [-1.6, -0.3], [-1.4, 0.3]], "closed": false, "label": "", "token": "warning", "style": "solid" }
+      {
+        "id": "spring",
+        "points": [
+          [
+            -2,
+            0
+          ],
+          [
+            -1.8,
+            0.3
+          ],
+          [
+            -1.6,
+            -0.3
+          ],
+          [
+            -1.4,
+            0.3
+          ]
+        ],
+        "closed": false,
+        "label": "",
+        "token": "warning",
+        "style": "solid"
+      }
     ],
     "fulcrums": [
-      { "id": "O", "at": [0, 0], "size": 0.8, "label": "支点O", "token": "primary" }
+      {
+        "id": "O",
+        "at": [
+          0,
+          0
+        ],
+        "size": 0.8,
+        "label": "支点O",
+        "token": "primary"
+      }
     ],
     "annotations": [
-      { "id": "a1", "text": "顶点", "x": 2, "y": -1, "anchor": "ne", "token": "muted" }
+      {
+        "id": "a1",
+        "text": "顶点",
+        "x": 2,
+        "y": -1,
+        "anchor": "ne",
+        "token": "muted"
+      }
     ],
     "marks": [
-      { "id": "m1", "x": 2, "y": -1, "kind": "right_angle", "size": 0.4 }
+      {
+        "id": "m1",
+        "x": 2,
+        "y": -1,
+        "kind": "right_angle",
+        "size": 0.4
+      }
     ]
   },
-  "tokens": ["primary", "accent", "success", "warning", "danger", "info", "muted"],
-  "styles": ["solid", "dashed"],
+  "tokens": [
+    "primary",
+    "accent",
+    "success",
+    "warning",
+    "danger",
+    "info",
+    "muted"
+  ],
+  "styles": [
+    "solid",
+    "dashed"
+  ],
   "rules": [
     "坐标一律用数学坐标系：x 向右、y 向上；前端渲染时自行处理屏幕方向。",
     "token 是语义色名（不是色值），由前端映射到当前主题的 --primary/--accent/... 令牌。",
@@ -82,5 +236,50 @@
     "intersections": "两两函数的交点（用于标注与答案核对）",
     "ticks": "建议刻度间隔",
     "axes.show": "是否渲染坐标轴；diagram 默认 false"
+  },
+  "strategies": {
+    "template": "解析配图首选：按题型命中确定性构图模板（spring_semicircle/conveyor_belt/orbit_transfer/vertical_throw/can_thermometer/lever/inclined_plane），几何由模板引擎生成并由 figure.engine 校验；返回 figure.mode=template:<name>",
+    "overlay": "有原图但未命中模板时：保持原图像素不动，仅叠加标注层（notes/arrows/marks，坐标 0~100，左上原点 y 向下）；返回 figure.mode=overlay",
+    "llm": "无原图且无模板时的兜底：模型自由输出 diagram 规格再经 engine 校验；返回 figure.mode=llm"
+  },
+  "overlay": {
+    "kind": "overlay",
+    "canvas": [
+      100,
+      100
+    ],
+    "coordinate_note": "0~100 归一化坐标，左上原点，x 向右、y 向下",
+    "notes": [
+      {
+        "text": "标注文字",
+        "x": 50,
+        "y": 12,
+        "anchor": "e|w|n|s|ne|nw|se|sw",
+        "token": "muted"
+      }
+    ],
+    "arrows": [
+      {
+        "from": [
+          50,
+          50
+        ],
+        "to": [
+          60,
+          50
+        ],
+        "label": "",
+        "token": "danger"
+      }
+    ],
+    "marks": [
+      {
+        "x": 50,
+        "y": 50,
+        "r": 5,
+        "label": "",
+        "token": "warning"
+      }
+    ]
   }
 }

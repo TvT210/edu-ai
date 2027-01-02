@@ -12,21 +12,25 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel, Field
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError
 from app.modules.ai.service import ai_call, make_orchestrator
-from app.modules.figure import engine
+from app.modules.figure import engine, templates
 from app.modules.figure.schemas import FIGURE_INTENT_SCHEMA, FigureIntentModel
+from edagent.tools.figure_vision import analyze_line_art
 
 #: 解析用的提示词版本
 PROMPT_VERSION = "question-explain@v1"
 DIAGRAM_PROMPT_VERSION = "question-diagram@v1"
+OVERLAY_PROMPT_VERSION = "question-overlay@v1"
 
-EXPLAIN_TOOL_VERSION = "explain@1.0.0"
+EXPLAIN_TOOL_VERSION = "explain@1.1.0"
 
 
 class ExplainStep(BaseModel):
@@ -139,6 +143,103 @@ DIAGRAM_SYSTEM_PROMPT = (
 )
 
 
+class OverlayNote(BaseModel):
+    text: str = ""
+    x: float = 50.0
+    y: float = 50.0
+    anchor: str = "e"
+    token: str = "muted"
+
+
+class OverlayArrow(BaseModel):
+    from_: list[float] = Field(default_factory=lambda: [50.0, 50.0], alias="from")
+    to: list[float] = Field(default_factory=lambda: [60.0, 50.0])
+    label: str = ""
+    token: str = "danger"
+
+    model_config = {"populate_by_name": True}
+
+
+class OverlayMark(BaseModel):
+    x: float = 50.0
+    y: float = 50.0
+    r: float = 6.0
+    label: str = ""
+    token: str = "warning"
+
+
+class OverlayPlan(BaseModel):
+    """在原图上叠加的标注层（坐标 0~100，左上原点，x 向右 y 向下）。"""
+
+    notes: list[OverlayNote] = Field(default_factory=list)
+    arrows: list[OverlayArrow] = Field(default_factory=list)
+    marks: list[OverlayMark] = Field(default_factory=list)
+
+
+OVERLAY_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "additionalProperties": False,
+    "properties": {
+        "notes": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "additionalProperties": False,
+                "properties": {
+                    "text": {"type": "string"},
+                    "x": {"type": "number"},
+                    "y": {"type": "number"},
+                    "anchor": {"type": "string", "enum": ["e", "w", "n", "s", "ne", "nw", "se", "sw"]},
+                    "token": {"type": "string", "enum": ["primary", "accent", "success", "warning", "danger", "info", "muted"]},
+                },
+                "required": ["text", "x", "y"],
+            },
+        },
+        "arrows": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "additionalProperties": False,
+                "properties": {
+                    "from": {"type": "array", "items": {"type": "number"}},
+                    "to": {"type": "array", "items": {"type": "number"}},
+                    "label": {"type": "string"},
+                    "token": {"type": "string", "enum": ["primary", "accent", "success", "warning", "danger", "info", "muted"]},
+                },
+                "required": ["from", "to"],
+            },
+        },
+        "marks": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "additionalProperties": False,
+                "properties": {
+                    "x": {"type": "number"},
+                    "y": {"type": "number"},
+                    "r": {"type": "number"},
+                    "label": {"type": "string"},
+                    "token": {"type": "string", "enum": ["primary", "accent", "success", "warning", "danger", "info", "muted"]},
+                },
+                "required": ["x", "y"],
+            },
+        },
+    },
+    "required": ["notes"],
+}
+
+OVERLAY_SYSTEM_PROMPT = (
+    "你是题图标注助手。给你原题线稿的机器检测结构报告（坐标 0~100，左上角原点，x 向右、y 向下）"
+    "和本题讲解，请只输出在原图上叠加的精简标注 JSON，不要重画整张图：\n"
+    "1) notes：1~2 条短标注（每条 ≤ 16 字，只保留最关键的结论/公式），放在线稿空白处，不能压在线上或互相重叠。"
+    "先根据结构报告里直线/圆的位置判断空白区（例如圆在右侧时，优先放上方偏左或下方）；anchor 表示文字相对坐标点的方位"
+    "（'e'=文字在点右侧、'w'=左侧、'n'=上方、's'=下方）；例如 note 放右侧空白可设 anchor='e' 且 x 取空白区左边界；\n"
+    "2) arrows：0~2 个箭头，from→to 指向关键点/受力/运动方向，label ≤ 8 字；\n"
+    "3) marks：0~2 个圆圈高亮（x,y 为圆心，r 3~8），圈出关键点或区域；\n"
+    "4) 坐标全部落在 2~98 内；结合结构报告里的直线/圆位置推算坐标（例如半圆最高点取圆的上端中点）。\n"
+)
+
+
 def _parse_question(question: Any) -> tuple[str, list[dict[str, Any]]]:
     options: list[dict[str, Any]] = []
     raw = getattr(question, "options", "") or ""
@@ -194,6 +295,150 @@ async def generate_explanation(
     return result.data
 
 
+async def _question_images(session: AsyncSession, question_id: str) -> list[Any]:
+    from app.modules.exam.models import QuestionImage
+
+    if not question_id:
+        return []
+    rows = await session.execute(
+        select(QuestionImage)
+        .where(QuestionImage.question_id == question_id)
+        .order_by(QuestionImage.page_no, QuestionImage.xref)
+    )
+    return list(rows.scalars())
+
+
+def _image_path(row: Any) -> Path | None:
+    from app.modules.exam.images import image_dir
+
+    if not getattr(row, "rel_path", ""):
+        return None
+    path = image_dir() / Path(row.rel_path).name
+    return path if path.exists() else None
+
+
+def _sanitize_overlay(plan: OverlayPlan) -> OverlayPlan:
+    def clamp(v: float) -> float:
+        return round(min(max(float(v), 2.0), 98.0), 2)
+
+    anchors = {"e", "w", "n", "s", "ne", "nw", "se", "sw"}
+    tokens = set(engine.TOKENS)
+    notes = [
+        OverlayNote(
+            text=n.text.strip()[:40],
+            x=clamp(n.x),
+            y=clamp(n.y),
+            anchor=n.anchor if n.anchor in anchors else "e",
+            token=n.token if n.token in tokens else "muted",
+        )
+        for n in plan.notes
+        if n.text.strip()
+    ]
+    arrows = []
+    for a in plan.arrows:
+        if len(a.from_) < 2 or len(a.to) < 2:
+            continue
+        frm = [clamp(a.from_[0]), clamp(a.from_[1])]
+        to = [clamp(a.to[0]), clamp(a.to[1])]
+        if abs(frm[0] - to[0]) < 1.5 and abs(frm[1] - to[1]) < 1.5:
+            continue
+        arrows.append(
+            OverlayArrow(
+                **{"from": frm},
+                to=to,
+                label=a.label.strip()[:16],
+                token=a.token if a.token in tokens else "danger",
+            )
+        )
+    marks = [
+        OverlayMark(
+            x=clamp(m.x),
+            y=clamp(m.y),
+            r=round(min(max(float(m.r), 3.0), 8.0), 2),
+            label=m.label.strip()[:12],
+            token=m.token if m.token in tokens else "warning",
+        )
+        for m in plan.marks
+    ]
+    return OverlayPlan(notes=notes[:2], arrows=arrows[:2], marks=marks[:2])
+
+
+async def generate_overlay(
+    session: AsyncSession,
+    question: Any,
+    explanation: ExplainModel,
+    image_row: Any,
+    *,
+    user_id: str = "dev",
+) -> dict[str, Any] | None:
+    """有原图时的「原图精准叠加」：CV 结构摘要 + 模型标注 → 0~100 归一化叠加层。"""
+
+    path = _image_path(image_row)
+    if path is None:
+        return None
+    try:
+        vision = analyze_line_art(path.read_bytes())
+    except Exception:  # noqa: BLE001
+        vision = {"summary": "", "available": False}
+    if not vision.get("summary"):
+        return None
+
+    stem, options = _parse_question(question)
+    steps_text = "\n".join(f"{i + 1}. {s.title}：{s.content}" for i, s in enumerate(explanation.steps[:4]))
+    user_content = (
+        f"【原图结构报告】{vision['summary']}\n\n"
+        f"【题目】\n{build_question_text(stem, options)}\n\n"
+        f"【解析】\n答案：{explanation.answer}\n思路：{explanation.summary}\n{steps_text}"
+    )
+    orchestrator = make_orchestrator(session, user_id=user_id)
+    try:
+        async with ai_call(
+            session,
+            task="question.overlay",
+            target_type="question",
+            target_id=str(getattr(question, "id", "") or ""),
+            user_id=user_id,
+        ):
+            result = await orchestrator.run_structured(
+                task="question.overlay",
+                messages=[
+                    {"role": "system", "content": OVERLAY_SYSTEM_PROMPT},
+                    {"role": "user", "content": user_content},
+                ],
+                schema=OverlayPlan,
+                json_schema=OVERLAY_SCHEMA,
+                prompt_version=OVERLAY_PROMPT_VERSION,
+                tool_version="overlay@1.0.0",
+                max_attempts=2,
+                fallback=None,
+            )
+    except AppError:
+        return None
+
+    plan = _sanitize_overlay(result.data)
+    if not (plan.notes or plan.arrows or plan.marks):
+        return None
+    spec = {
+        "kind": "overlay",
+        "canvas": [100, 100],
+        "notes": [n.model_dump() for n in plan.notes],
+        "arrows": [a.model_dump(by_alias=True) for a in plan.arrows],
+        "marks": [m.model_dump() for m in plan.marks],
+    }
+    return {
+        "mode": "overlay",
+        "image": {
+            "id": image_row.id,
+            "url": f"/api/v1/question-images/{image_row.id}/raw",
+            "width": image_row.width,
+            "height": image_row.height,
+        },
+        "spec": spec,
+        "layer": spec,
+        "vision_summary": vision.get("summary", ""),
+    }
+
+
 async def generate_diagram(
     session: AsyncSession,
     question: Any,
@@ -201,16 +446,46 @@ async def generate_diagram(
     *,
     user_id: str = "dev",
 ) -> dict[str, Any]:
-    """模型生成图形规格 → 确定性校验/计算。返回 ``{figure, spec, problems}``。"""
+    """配图总入口：模板精确重构（首选）→ 原图叠加（有原图）→ 模型自由生成（兜底）。"""
 
     stem, options = _parse_question(question)
     subject = str(getattr(question, "subject", "") or "")
+
+    # 1) 模板精确重构（首选）：按题型用确定性几何重画，几何结构与原题图一致；
+    #    有原图时仍保留原图（前端/卡片并排展示），避免位图直接改图造成错位。
+    template_name = templates.select_template(stem)
+    if template_name:
+        spec = engine.complete_axes(templates.build_template(template_name))
+        problems = engine.validate_figure(spec)
+        if not problems:
+            return {
+                "figure": {
+                    "spec": spec,
+                    "computed": engine.build_figure(spec),
+                    "mode": f"template:{template_name}",
+                    "template": template_name,
+                },
+                "spec": spec,
+                "problems": [],
+                "mode": f"template:{template_name}",
+            }
+        template_problem = "；".join(problems[:3])
+    else:
+        template_problem = ""
+
+    # 2) 没命中模板但有原图 → 在原图上做「精确叠加标注」（CV 结构摘要 + 模型定位）
+    images = await _question_images(session, str(getattr(question, "id", "") or ""))
+    if images:
+        overlay = await generate_overlay(session, question, explanation, images[0], user_id=user_id)
+        if overlay is not None:
+            return {"figure": overlay, "spec": overlay["spec"], "problems": [], "mode": "overlay"}
+
+    # 4) 无原图/无模板 → 模型自由生成（兜底）
     user_content = build_question_text(stem, options)
     steps_text = "\n".join(f"{i + 1}. {s.title}：{s.content}" for i, s in enumerate(explanation.steps))
     user_content += (
         f"\n\n【解析】\n答案：{explanation.answer}\n思路：{explanation.summary}\n{steps_text}"
     )
-
     orchestrator = make_orchestrator(session, user_id=user_id)
     try:
         async with ai_call(
@@ -237,19 +512,20 @@ async def generate_diagram(
                 fallback=None,
             )
     except AppError as exc:
-        return {"figure": None, "spec": None, "problems": [f"模型不可用：{exc.message}"]}
+        problems = [f"模型不可用：{exc.message}"]
+        if template_problem:
+            problems.append(f"模板校验未通过：{template_problem}")
+        return {"figure": None, "spec": None, "problems": problems, "mode": "llm"}
 
     spec = result.data.model_dump(exclude_none=True, by_alias=True)
     spec = {k: v for k, v in spec.items() if v not in ([], "", None, {})}
     spec.setdefault("kind", "diagram")
     if spec.get("kind") != "diagram":
-        # 解析配图只接受 diagram；模型给了别的类型就不硬用
-        return {"figure": None, "spec": None, "problems": [f"图形种类不是 diagram：{spec.get('kind')}"]}
+        return {"figure": None, "spec": None, "problems": [f"图形种类不是 diagram：{spec.get('kind')}"], "mode": "llm"}
     if not any(spec.get(key) for key in ("points", "segments", "polygons", "circles", "arrows", "ellipses", "polylines", "fulcrums")):
-        return {"figure": None, "spec": None, "problems": ["模型没有给出可用的图形对象"]}
+        return {"figure": None, "spec": None, "problems": ["模型没有给出可用的图形对象"], "mode": "llm"}
 
     spec = engine.complete_axes(spec)
-    # 自动视窗按数据外扩 12%，避免图形与文字贴着边框
     axes = spec.get("axes") or {}
     for key in ("x", "y"):
         axis = axes.get(key) or {}
@@ -260,11 +536,12 @@ async def generate_diagram(
             axis["max"] = high + pad
     problems = engine.validate_figure(spec)
     if problems:
-        return {"figure": None, "spec": None, "problems": problems}
+        return {"figure": None, "spec": None, "problems": problems, "mode": "llm"}
     return {
-        "figure": {"spec": spec, "computed": engine.build_figure(spec)},
+        "figure": {"spec": spec, "computed": engine.build_figure(spec), "mode": "llm"},
         "spec": spec,
         "problems": [],
+        "mode": "llm",
     }
 
 
@@ -303,6 +580,9 @@ async def explain_question(
     payload["figure"] = diagram["figure"]
     payload["figure_spec"] = diagram["spec"]
     payload["figure_problems"] = diagram["problems"]
+    payload["figure_mode"] = str((diagram.get("figure") or {}).get("mode") or diagram.get("mode") or "")
+    if payload["figure"] and payload["figure"].get("overlay"):
+        payload["figure_overlay"] = payload["figure"]["overlay"]
     if diagram["figure"] is None:
         payload["degraded"] = True
         payload["reason"] = "配图未通过校验，已去掉图：" + "；".join(diagram["problems"][:5])

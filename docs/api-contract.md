@@ -201,9 +201,11 @@
 | --- | --- | --- | --- | --- |
 | GET/POST | `/questions` | 筛选（学科/状态/题型/知识点）或录入（题干、选项、答案、分值、难度、知识点） | 题库列表 | ✅ 已实现 |
 | GET | `/questions/{id}` | — | 题目详情（含解析、知识点、难度、审题状态、**`figure` 配图**、`images` 原图路径数组） | ✅ 已实现 |
-| POST | `/questions/import-pdf` | multipart：`file`(PDF)、`subject`、`material_id`、`created_by` | 一次导入：切题 → 标准化 → 去重 → PDF 原图**无损**抽取与题号绑定；返回 `imported`/`rejected`/`duplicates`/`images` | ✅ 已实现 |
+| POST | `/questions/extract-pdf` | multipart：`file`(PDF)、`subject`、`use_ai`(默认 true) | 提取预览（不落库）：规则切题 + AI 结构化整理（题干/选项/答案/知识点）+ 审计；返回 `items[]`、`images[]`、`ai{used,fallback,degraded}` | ✅ 已实现 |
+| POST | `/questions/import-pdf` | multipart：`file`(PDF)、`subject`、`material_id`、`created_by`、`use_ai`(默认 false) | 一次导入：切题 → AI 标准化（`use_ai=true`，失败自动回退规则）→ 去重 → PDF 原图**无损**抽取与题号绑定；返回 `imported`/`rejected`/`duplicates`/`images`/`audits[]`/`ai` | ✅ 已实现 |
 | POST | `/questions/import-docx` | multipart：`file`(DOCX)、`subject`、`material_id`、`created_by` | 一次导入 DOCX：切题 → 标准化 → 去重 → `word/media` 原字节流无损抽取与段落题号绑定 | ✅ 已实现 |
 | GET | `/questions/matrix` | — | 题库矩阵统计（学科/题型/难度/知识点/状态/配图数），组卷直查、零模型调用 | ✅ 已实现 |
+| GET | `/questions/audit` | `subject`、`limit` | 题库错误校验巡检：`by_code`（MISSING_FORMULA/MISSING_OPTIONS/MISSING_FIGURE/FIGURE_BINDING）、`items[]` 逐题 `issues` | ✅ 已实现 |
 | GET | `/questions/{id}/images` | — | 题目原图资产列表（原格式、原字节数、原像素宽高、`sha256`、下载地址） | ✅ 已实现 |
 | GET | `/question-images/{id}/raw` | — | 下载题库原图（按原始字节流返回，不缩放、不重编码） | ✅ 已实现 |
 | POST | `/questions/generate` | 知识点、难度、数量、题型、`provider`、`with_figure`（是否配图）、`figure_mode`(auto\|coordinate\|geometry) | `questions[]`（入库待审）、`rejected[]`（自检未过，**不入库**）、`figure_rejected[]`（图没过校验，**去掉图但题目入库**） | ✅ 已实现 |
@@ -515,3 +517,4 @@
 | v0.1.18 | 2027-01-02 | 题库搭建（一次读题、组卷零重复读题）：新增 `POST /questions/import-pdf`（切题→标准化→去重校验→PDF 内嵌图片原始字节流无损抽取与题号绑定）、`GET /questions/matrix`（题库矩阵直查）、`GET /questions/{id}/images`、`GET /question-images/{id}/raw`；`questions` 增 `source_hash`/`image_paths`，新增 `question_images` 表 | A |
 | v0.1.19 | 2027-01-02 | 题库批量导入：新增 `POST /questions/import-docx`（DOCX 内嵌图片原始字节流无损抽取与段落题号绑定）、`edagent/tools/docx_images.py` 与批量导入脚本 `tools/import_papers_batch.py`；从百度网盘导入数学、物理各 10 套原始试卷（20 份） | A |
 | v0.1.20 | 2027-01-02 | 题目解析（图文结合）：新增 `POST /questions/{id}/explain`（结构化讲解 + 自动配图）；`figure-spec` 升 2.0.0：新增 `diagram` 类型与 `arrows`/`ellipses`/`polylines`/`fulcrums` 图元、`axes.show`；补静态渲染器 `tools/figure_svg.py` 与效果图脚本 `tools/render_explain_cards.py` | A |
+| v0.1.21 | 2027-01-02 | 题干提取与题库校验增强：新增 `POST /questions/extract-pdf`（规则切题 + AI 结构化标准化预览）与 `GET /questions/audit`（漏公式/漏选项/漏图/题图绑定巡检）；`POST /questions/import-pdf` 支持 `use_ai`；`GET /questions/{id}/selfcheck` 增加 `issues` 与三项内容完整性检查；`POST /questions/{id}/explain` 配图改用「确定性构图模板 → 原图叠加 → 模型兜底」三级策略，返回 `figure.mode` | A |

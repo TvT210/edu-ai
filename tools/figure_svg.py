@@ -493,3 +493,79 @@ def render_figure_svg(
 
     parts.append("</svg>")
     return "".join(parts)
+
+
+def render_overlay_svg(
+    image_data_uri: str,
+    image_width: int,
+    image_height: int,
+    layer: dict[str, Any],
+    *,
+    width: int = 460,
+) -> str:
+    """在原图上叠加标注层（坐标 0~100，左上原点、y 向下）。
+
+    ``layer``：``notes[]``（文字）、``arrows[]``（from→to 箭头）、``marks[]``（圆圈高亮 + 标签），
+    可来自 ``/questions/{id}/explain`` 返回的 ``figure.overlay``。
+    """
+
+    src_w = max(int(image_width or 1), 1)
+    src_h = max(int(image_height or 1), 1)
+    height = round(width * src_h / src_w)
+
+    def px(x: float) -> float:
+        return float(x) / 100.0 * width
+
+    def py(y: float) -> float:
+        return float(y) / 100.0 * height
+
+    parts: list[str] = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" '
+        f'width="{width}" height="{height}" role="img">',
+        f'<image href="{image_data_uri}" x="0" y="0" width="{width}" height="{height}" '
+        f'preserveAspectRatio="xMidYMid meet"/>',
+    ]
+
+    for mark in layer.get("marks") or []:
+        cx, cy = px(_num(mark.get("x"), 50)), py(_num(mark.get("y"), 50))
+        r = max(_num(mark.get("r"), 5), 1.0) / 100.0 * min(width, height)
+        color = _token(mark.get("token", "warning"))
+        parts.append(
+            f'<circle cx="{cx:.2f}" cy="{cy:.2f}" r="{r:.2f}" fill="none" stroke="{color}" '
+            f'stroke-width="2.4" stroke-dasharray="5 3"/>'
+        )
+        label = str(mark.get("label") or "")
+        if label:
+            parts.append(_text(cx + r + 3, cy - r - 2, label, fill=color, size=13, anchor="start"))
+
+    for arrow in layer.get("arrows") or []:
+        frm = arrow.get("from") or [50, 50]
+        to = arrow.get("to") or [60, 50]
+        color = _token(arrow.get("token", "danger"))
+        parts.append(_arrow_svg((px(_num(frm[0])), py(_num(frm[1]))), (px(_num(to[0])), py(_num(to[1]))), color))
+        label = str(arrow.get("label") or "")
+        if label:
+            mx = (px(_num(frm[0])) + px(_num(to[0]))) / 2
+            my = (py(_num(frm[1])) + py(_num(to[1]))) / 2
+            parts.append(_text(mx + 6, my - 4, label, fill=color, size=13, anchor="start"))
+
+    for note in layer.get("notes") or []:
+        text = str(note.get("text") or "")
+        if not text:
+            continue
+        tx, ty = px(_num(note.get("x"), 50)), py(_num(note.get("y"), 50))
+        dx, dy, anchor = _annotation_offset(note.get("anchor"))
+        approx = sum(13.0 if ord(ch) > 127 else 7.0 for ch in text)
+        if anchor == "start":
+            tx = min(tx + dx, width - approx - 2)
+            tx = max(tx, 2)
+        elif anchor == "end":
+            tx = max(tx + dx, approx + 2)
+            tx = min(tx, width - 2)
+        else:
+            tx = min(max(tx + dx, approx / 2 + 2), width - approx / 2 - 2)
+        ty = min(max(ty + dy, 14), height - 6)
+        parts.append(_text(tx, ty, text, fill=_token(note.get("token", "muted")), size=13, anchor=anchor, halo=PALETTE["surface"]))
+
+    parts.append("</svg>")
+    return "".join(parts)
