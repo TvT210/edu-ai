@@ -82,6 +82,22 @@ async def knowledge_matrix(
     return ok(matrix)
 
 
+@router.get("/mastery-cache")
+async def knowledge_mastery_cache(
+    student_id: str = Query("dev"),
+    subject: str = Query("数学"),
+    ttl_seconds: int = Query(600, ge=60, le=3600),
+    session: AsyncSession = Depends(get_session),
+):
+    """看板直读缓存：新鲜则直读 `knowledge_mastery`，缺失/过期自动回算并刷新。"""
+
+    return ok(
+        await service.get_cached_matrix(
+            session, student_id=student_id, subject=subject, ttl_seconds=ttl_seconds
+        )
+    )
+
+
 @router.get("/diagnoses")
 async def knowledge_diagnoses(
     student_id: str = Query("dev"),

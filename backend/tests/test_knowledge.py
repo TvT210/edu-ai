@@ -520,6 +520,58 @@ async def test_matrix_endpoint_matches_contract(client):
     }
 
 
+async def test_mastery_cache_read_is_consistent_and_hits(client):
+    """GET /knowledge/mastery-cache：首次回算、二次直读，口径与矩阵一致。"""
+
+    await _seed_events(
+        client, _events("stu-cache", "math.arith.rational", correct=[True] * 5)
+    )
+    full = await client.get(
+        "/api/v1/knowledge/matrix",
+        params={"student_id": "stu-cache", "subject": "数学"},
+    )
+    assert full.json()["code"] == 0
+    full_cell = next(
+        c for c in full.json()["data"]["cells"] if c["point_id"] == "math.arith.rational"
+    )
+
+    first = await client.get(
+        "/api/v1/knowledge/mastery-cache",
+        params={"student_id": "stu-cache", "subject": "数学"},
+    )
+    assert first.json()["code"] == 0, first.text
+    first_data = first.json()["data"]
+    # 矩阵刚算过、缓存仍新鲜 → 直接命中
+    assert first_data["cache_hit"] is True
+    assert first_data["source"] == "cache"
+    cached_cell = next(
+        c for c in first_data["cells"] if c["point_id"] == "math.arith.rational"
+    )
+    assert cached_cell["mastery"] == full_cell["mastery"]
+    assert cached_cell["samples"] == full_cell["samples"]
+    assert cached_cell["level"] == full_cell["level"]
+    assert cached_cell["progress"] == full_cell["progress"]
+    assert set(first_data["summary"]) >= {"coverage", "weak_points", "average_mastery"}
+
+    # ttl 调小到下限（60s）仍新鲜；新增作答后缓存应按新事件刷新
+    await _seed_events(
+        client, _events("stu-cache", "math.arith.rational", correct=[False] * 5)
+    )
+    second = await client.get(
+        "/api/v1/knowledge/mastery-cache",
+        params={"student_id": "stu-cache", "subject": "数学"},
+    )
+    assert second.json()["code"] == 0
+    assert second.json()["data"]["cache_hit"] is False
+    updated = next(
+        c
+        for c in second.json()["data"]["cells"]
+        if c["point_id"] == "math.arith.rational"
+    )
+    assert updated["samples"] == 10
+    assert updated["mastery"] is not None
+
+
 async def test_graph_endpoint_returns_nodes_and_edges(client):
     """GET /knowledge/graph：nodes[] 带掌握度/样本量/进度，edges[] 为前置 → 后继。"""
 

@@ -20,13 +20,14 @@ from __future__ import annotations
 
 import json
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.analytics import service as analytics_service
+from app.modules.analytics.models import LearningEvent
 from app.modules.exam.models import Question
 from app.modules.knowledge import taxonomy
 from app.modules.knowledge.models import (
@@ -642,6 +643,117 @@ async def _persist_mastery(
         row.level = cell["level"]
         row.updated_at = now
     await session.commit()
+
+
+async def get_cached_matrix(
+    session: AsyncSession,
+    *,
+    student_id: str,
+    subject: str,
+    ttl_seconds: int = 600,
+) -> dict[str, Any]:
+    """看板直读缓存（O-17）：缓存新鲜则直接读 `knowledge_mastery`，
+
+    否则回算一次完整矩阵（顺带刷新缓存）再读。
+    口径与 `build_matrix` 完全一致：直接复用它写下的缓存行，不另立算法。
+    """
+
+    await taxonomy.ensure_taxonomy(session)
+    ttl = max(60, min(ttl_seconds, 3600))
+    points = [p for p in await _load_points(session) if p.subject == subject]
+    point_index = {p.id: p for p in points}
+
+    async def _read_rows() -> list[KnowledgeMastery]:
+        stmt = select(KnowledgeMastery).where(
+            KnowledgeMastery.student_id == student_id,
+            KnowledgeMastery.subject == subject,
+        )
+        return list((await session.execute(stmt)).scalars().all())
+
+    def _payload(rows: list[KnowledgeMastery], cache_hit: bool) -> dict[str, Any]:
+        by_id = {row.point_id: row for row in rows}
+        now = _now()
+        cells = []
+        for point in points:
+            row = by_id.get(point.id)
+            samples = int(row.samples) if row else 0
+            exercised = int(row.exercised) if row else 0
+            available = int(row.available) if row else 0
+            cells.append(
+                {
+                    "point_id": point.id,
+                    "name": point.name,
+                    "dimension": point.dimension,
+                    "mastery": row.mastery if row else None,
+                    "samples": samples,
+                    "correct": int(row.correct) if row else 0,
+                    "exercised": exercised,
+                    "available": available,
+                    "progress": round(exercised / available, 4) if available else 0.0,
+                    "level": row.level if row else LEVEL_INSUFFICIENT,
+                }
+            )
+        return {
+            "student_id": student_id,
+            "subject": subject,
+            "source": "cache",
+            "cache_hit": cache_hit,
+            "generated_at": max(
+                (r.updated_at for r in rows), default=now
+            ).isoformat(),
+            "cells": cells,
+            "summary": _summarize(
+                [
+                    {
+                        "mastery": c["mastery"],
+                        "samples": c["samples"],
+                        "level": c["level"],
+                        "progress": c["progress"],
+                    }
+                    for c in cells
+                ]
+            ),
+        }
+
+    rows = await _read_rows()
+    now = _now()
+    threshold = now - timedelta(seconds=ttl)
+    # 用 created_at（入库时间）判断是否有新事件；回补历史 occurred_at 的作答也能被识别
+    newest_event_at = (
+        await session.execute(
+            select(func.max(LearningEvent.created_at)).where(
+                LearningEvent.student_id == student_id,
+                LearningEvent.subject == subject,
+            )
+        )
+    ).scalar()
+    if newest_event_at is not None and newest_event_at.tzinfo is None:
+        newest_event_at = newest_event_at.replace(tzinfo=timezone.utc)
+    oldest_cache = (
+        min(
+            row.updated_at.replace(tzinfo=row.updated_at.tzinfo or timezone.utc)
+            for row in rows
+            if row.updated_at is not None
+        )
+        if rows
+        else None
+    )
+    fresh = (
+        len(rows) == len(point_index)
+        and all(row.point_id in point_index for row in rows)
+        and all(
+            row.updated_at is not None
+            and row.updated_at.replace(tzinfo=row.updated_at.tzinfo or timezone.utc)
+            >= threshold
+            for row in rows
+        )
+        and (newest_event_at is None or oldest_cache is None or newest_event_at <= oldest_cache)
+    )
+    if fresh:
+        return _payload(rows, True)
+
+    await build_matrix(session, student_id=student_id, subject=subject)
+    return _payload(await _read_rows(), False)
 
 
 # ---------- 归因 ----------
