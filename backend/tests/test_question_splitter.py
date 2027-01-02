@@ -116,3 +116,22 @@ async def test_review_requires_answer(client):
         json={"reviewer": "teacher-01", "conclusion": "pass", "answer": "A"},
     )
     assert passed.json()["data"]["question"]["status"] == "reviewed"
+
+
+def test_sub_numbers_stay_with_parent_question():
+    """中文试卷的 (1)/(2) 是上一道大题的小问，不应切成独立题目。"""
+
+    from edagent.tools.question_splitter import split_questions
+
+    text = """三、解答题
+5. 已知一次函数 y = 2x - 4（8分）
+(1) 求与 x 轴的交点；
+(2) 求与坐标轴围成的面积。
+6. 计算下列各式（6分）
+(1) 2 + 3；
+(2) 4 - 1。
+"""
+    qs = split_questions(text)
+    assert [q.number for q in qs] == ["5", "6"]
+    assert "(1)" in qs[0].stem and "(2)" in qs[0].stem
+    assert qs[0].score == 8.0

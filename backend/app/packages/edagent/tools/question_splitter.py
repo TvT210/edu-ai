@@ -128,10 +128,16 @@ def split_questions(text: str) -> list[SplitQuestion]:
         if not line.strip():
             continue
 
+        paren_match = PAREN_NUMBER_RE.match(line)
         number_match = (
-            CN_TITLE_RE.match(line) or PAREN_NUMBER_RE.match(line) or NUMBER_RE.match(line)
+            CN_TITLE_RE.match(line) or paren_match or NUMBER_RE.match(line)
         )
         if number_match:
+            # 中文试卷里 (1)/(2) 通常是上一道大题的小问，不独立成题；
+            # 只有尚未进入任何题目时才把它当顶层编号。
+            if paren_match and current is not None:
+                stem_parts.append(line.strip())
+                continue
             raw_number = number_match.group(1)
             rest = number_match.group(2).strip()
             if SECTION_RE.match(rest):
