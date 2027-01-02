@@ -34,6 +34,7 @@ class NumberAnchor:
     page_no: int
     y: float
     number: str
+    x: float = 0.0  # 题号行左边界（用于分栏归属判断）
 
 
 def image_dir() -> Path:
@@ -78,11 +79,13 @@ def scan_number_anchors(pdf_bytes: bytes) -> list[NumberAnchor]:
                             rest = match.group(2).strip()
                             if SECTION_RE.match(rest):
                                 break
+                            bbox = line.get("bbox", (0, 0, 0, 0))
                             anchors.append(
                                 NumberAnchor(
                                     page_no=page_idx + 1,
-                                    y=float(line.get("bbox", (0, 0, 0, 0))[1]),
+                                    y=float(bbox[1]),
                                     number=str(_to_int(raw) or raw),
+                                    x=float(bbox[0]),
                                 )
                             )
                             break
@@ -93,21 +96,42 @@ def scan_number_anchors(pdf_bytes: bytes) -> list[NumberAnchor]:
 def bind_question_numbers(
     images: list[ExtractedImage], anchors: list[NumberAnchor]
 ) -> dict[tuple[int, int], str]:
-    """把每张图绑定到其 y 坐标之前最近的一个题号。"""
+    """把每张图绑定到同页、同栏、y 在其上方最近的题号。
+
+    改进点（避免两栏卷子串题）：
+    - 只在本页题号里找候选；
+    - 优先同栏题号（题号行左边界不晚于图片右边界，且与图片左边界横向差距不过大）；
+    - 同栏没有时退回本页上方最近题号，再退回本页首个题号；不会跨页乱配。
+    """
 
     bound: dict[tuple[int, int], str] = {}
     if not anchors:
         return bound
+    by_page: dict[int, list[NumberAnchor]] = {}
+    for anchor in anchors:
+        by_page.setdefault(anchor.page_no, []).append(anchor)
+    for page in by_page:
+        by_page[page].sort(key=lambda a: (a.y, a.x))
+
     for img in images:
+        page_anchors = by_page.get(img.page_no, [])
+        if not page_anchors:
+            continue
         cy = (img.bbox[1] + img.bbox[3]) / 2.0
-        candidate: NumberAnchor | None = None
-        for anchor in anchors:
-            if (anchor.page_no, anchor.y) <= (img.page_no, cy):
-                candidate = anchor
-            else:
-                break
-        if candidate is None:
-            candidate = anchors[0]
+        above = [a for a in page_anchors if a.y <= cy]
+        # 同栏候选：题号起始 x 在图片横向范围内或左侧不远（120pt 内），排除另一栏
+        col_above = [
+            a
+            for a in above
+            if a.x <= img.bbox[2] + 8 and a.x >= img.bbox[0] - 120
+        ]
+        if col_above:
+            candidate = max(col_above, key=lambda a: (a.y, a.x))
+        elif above:
+            # 没有同栏候选：取横向最近的上方题号（同页）
+            candidate = min(above, key=lambda a: (abs(a.x - img.bbox[0]), -a.y))
+        else:
+            candidate = min(page_anchors, key=lambda a: (a.y, abs(a.x - img.bbox[0])))
         bound[(img.page_no, img.xref)] = candidate.number
     return bound
 

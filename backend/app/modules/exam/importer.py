@@ -388,3 +388,114 @@ async def import_text_questions(
                    "note": "纯文本导入无原图字节流，需补原件以保留原大小配图"},
         "note": "切题一次完成；草稿需补齐答案并审题通过后才能进卷",
     }
+
+
+# ---------- PDF AI 提取与标准化导入 ----------
+
+async def import_pdf_questions_ai(
+    session: AsyncSession,
+    pdf_bytes: bytes,
+    *,
+    subject: str = "物理",
+    material_id: str = "",
+    created_by: str = "dev",
+    source: str = "import-ai",
+    use_ai: bool = True,
+    user_id: str = "dev",
+    require_answer: bool = False,
+) -> dict[str, Any]:
+    """PDF 试卷入库（AI 提取 + 规则复校）：题干/选项/答案/解析/知识点/图片。
+
+    AI 不可用或单题输出不合格时会自动回退规则切题结果，不阻断整卷导入。
+    """
+
+    from app.modules.exam.ai_import import prepare_pdf_items
+    from edagent.tools.pdf_images import extract_pdf_images
+    from app.modules.exam.images import scan_number_anchors
+
+    if not pdf_bytes or not pdf_bytes.startswith(b"%PDF"):
+        raise AppError(ErrorCode.PARSE_FAILED, "仅支持 PDF 文件导入")
+
+    prepared = await prepare_pdf_items(
+        session, pdf_bytes, subject=subject, use_ai=use_ai, user_id=user_id
+    )
+
+    existing = set(
+        (await session.execute(select(Question.source_hash).where(Question.subject == subject))).scalars()
+    )
+    imported: list[str] = []
+    rejected: list[dict[str, Any]] = []
+    duplicates: list[str] = []
+    number_to_id: dict[str, str] = {}
+    batch_hashes: set[str] = set()
+    audits: list[dict[str, Any]] = []
+
+    for item in prepared["items"]:
+        problems = list(item.get("problems") or [])
+        if problems:
+            rejected.append({"number": item["number"], "stem": item["stem"], "problems": problems})
+            continue
+        if item["fingerprint"] in existing or item["fingerprint"] in batch_hashes:
+            duplicates.append(item["number"])
+            continue
+        batch_hashes.add(item["fingerprint"])
+        try:
+            question = await create_question(
+                session,
+                QuestionCreate(
+                    subject=subject,
+                    knowledge_point=item.get("knowledge_point") or "",
+                    question_type=item["question_type"],
+                    stem=item["stem"],
+                    options=[OptionIn(key=o["key"], text=o["text"]) for o in item["options"]],
+                    answer=item.get("answer") or "",
+                    analysis=item.get("analysis") or "",
+                    full_score=item.get("score") or DEFAULT_SCORE,
+                    difficulty=item.get("difficulty") or "基础",
+                    created_by=created_by,
+                ),
+                source=source,
+                tool_version=prepared["tool_version"],
+                allow_missing_answer=not require_answer,
+            )
+        except AppError as exc:
+            rejected.append({"number": item["number"], "stem": item["stem"], "problems": [str(exc)]})
+            continue
+        question.source_hash = item["fingerprint"]
+        await session.commit()
+        await session.refresh(question)
+        imported.append(question.id)
+        number_to_id[item["number"]] = question.id
+        audits.append(
+            {
+                "id": question.id,
+                "number": item["number"],
+                "ai_used": item.get("ai_used", False),
+                "quality_notes": item.get("quality_notes") or [],
+                "passed": item["audit"]["passed"],
+                "issues": item["audit"]["issues"],
+            }
+        )
+
+    images = extract_pdf_images(pdf_bytes)
+    anchors = scan_number_anchors(pdf_bytes)
+    image_report = await _save_extracted_images(
+        session, images, anchors, number_to_id, material_id=material_id
+    )
+    return {
+        "subject": subject,
+        "material_id": material_id,
+        "count": len(prepared["items"]),
+        "imported": imported,
+        "rejected": rejected,
+        "duplicates": duplicates,
+        "audits": audits,
+        "audit_summary": {
+            "error_items": sum(1 for a in audits if not a["passed"]),
+            "with_issues": sum(1 for a in audits if a["issues"]),
+        },
+        "ai": prepared["ai"],
+        "images": image_report,
+        "tool_version": prepared["tool_version"],
+        "note": "AI 提取已复校；草稿需补齐答案并审题通过后才能进卷",
+    }

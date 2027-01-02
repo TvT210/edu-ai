@@ -64,26 +64,62 @@ async def generate(req: GenerateRequest, session: AsyncSession = Depends(get_ses
     return ok(result)
 
 
+@questions_router.post("/extract-pdf")
+async def extract_pdf(
+    file: UploadFile = File(...),
+    subject: str = Form("物理"),
+    use_ai: bool = Form(True),
+    session: AsyncSession = Depends(get_session),
+):
+    """PDF 题目提取与标准化（预览，不落库）：规则切题 + AI 结构化整理 + 质量审计。"""
+
+    from app.modules.exam.ai_import import prepare_pdf_items
+
+    pdf_bytes = await file.read()
+    if not pdf_bytes.startswith(b"%PDF"):
+        from app.core.errors import AppError
+
+        raise AppError(ErrorCode.PARSE_FAILED, "仅支持 PDF 文件导入")
+    return ok(
+        await prepare_pdf_items(session, pdf_bytes, subject=subject, use_ai=use_ai)
+    )
+
+
 @questions_router.post("/import-pdf")
 async def import_pdf(
     file: UploadFile = File(...),
     subject: str = Form("物理"),
     material_id: str = Form(""),
     created_by: str = Form("dev"),
+    use_ai: bool = Form(False),
     session: AsyncSession = Depends(get_session),
 ):
-    """一次导入 PDF 试卷：切题 → 标准化 → 去重 → 原图无损抽取与题号绑定。"""
+    """一次导入 PDF 试卷：切题 → AI 标准化（可选）→ 复校 → 去重 → 原图无损抽取与题号绑定。
 
-    from app.modules.exam.importer import import_pdf_questions
+    `use_ai=true` 时走 AI 提取与标准化（题干/选项/答案/解析/知识点），模型不可用或单题不合格
+    自动回退规则结果；默认 `false` 保持纯规则导入。
+    """
+
+    from app.modules.exam.importer import import_pdf_questions, import_pdf_questions_ai
 
     pdf_bytes = await file.read()
-    result = await import_pdf_questions(
-        session,
-        pdf_bytes,
-        subject=subject,
-        material_id=material_id,
-        created_by=created_by,
-    )
+    if use_ai:
+        result = await import_pdf_questions_ai(
+            session,
+            pdf_bytes,
+            subject=subject,
+            material_id=material_id,
+            created_by=created_by,
+            user_id=created_by,
+        )
+    else:
+        result = await import_pdf_questions(
+            session,
+            pdf_bytes,
+            subject=subject,
+            material_id=material_id,
+            created_by=created_by,
+        )
     return ok(result)
 
 
@@ -115,6 +151,19 @@ async def matrix(session: AsyncSession = Depends(get_session)):
     """题库矩阵统计（学科/题型/难度/知识点/配图数），组卷直查、零模型调用。"""
 
     return ok(await service.question_matrix(session))
+
+
+@questions_router.get("/audit")
+async def audit_bank(
+    subject: str | None = None,
+    limit: int = Query(500, ge=1, le=2000),
+    session: AsyncSession = Depends(get_session),
+):
+    """题库错误校验巡检：漏公式 / 漏选项 / 漏图 / 题图绑定问题汇总。"""
+
+    from app.modules.exam import audit as audit_service
+
+    return ok(await audit_service.audit_bank(session, subject=subject, limit=limit))
 
 
 @questions_router.get("/{question_id}")

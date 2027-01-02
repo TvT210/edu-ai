@@ -518,10 +518,40 @@ async def selfcheck_question(session: AsyncSession, question_id: str) -> dict[st
         }
     )
 
+    # 内容完整性审计：漏公式 / 漏选项 / 漏图 / 题图绑定
+    from app.modules.exam.audit import audit_question_record
+
+    audit = await audit_question_record(session, question)
+    by_code: dict[str, list[dict[str, Any]]] = {}
+    for item in audit["issues"]:
+        by_code.setdefault(item["code"], []).append(item)
+
+    def _errors(codes: tuple[str, ...]) -> list[dict[str, Any]]:
+        return [i for code in codes for i in by_code.get(code, []) if i["severity"] == "error"]
+
+    for name, codes, ok_text in (
+        ("formula_integrity", ("MISSING_FORMULA",), "未发现漏公式"),
+        ("options_complete", ("MISSING_OPTIONS",), "选项完整"),
+        ("figure_binding", ("MISSING_FIGURE", "FIGURE_BINDING"), "图文引用与绑定一致"),
+    ):
+        errors = _errors(codes)
+        related = [i for code in codes for i in by_code.get(code, [])]
+        checks.append(
+            {
+                "name": name,
+                "passed": not errors,
+                "detail": "；".join(i["message"] for i in related[:3]) if related else ok_text,
+                "warnings": len(related) - len(errors),
+            }
+        )
+
     return {
         "question_id": question.id,
         "passed": all(c["passed"] for c in checks),
         "checks": checks,
+        "issues": audit["issues"],
+        "issue_counts": audit["counts"],
+        "audit": {"passed": audit["passed"], "error_count": audit["error_count"], "warning_count": audit["warning_count"]},
     }
 
 
