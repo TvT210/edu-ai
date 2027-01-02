@@ -10,7 +10,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-FigureKind = Literal["coordinate", "geometry", "hybrid"]
+FigureKind = Literal["coordinate", "geometry", "hybrid", "diagram"]
 FigureMode = Literal["auto", "coordinate", "geometry"]
 
 
@@ -30,6 +30,8 @@ class AxesModel(BaseModel):
     y: AxisRangeModel | None = None
     grid: bool = True
     origin: bool = True
+    #: 是否绘制坐标轴（diagram 默认不画）
+    show: bool = True
     unit_x: float = 1.0
     unit_y: float = 1.0
 
@@ -78,6 +80,7 @@ class FigureSegmentModel(BaseModel):
     to: list[float] = Field(default_factory=lambda: [0.0, 0.0])
     label: str = ""
     token: str = "info"
+    style: str = "solid"
 
     model_config = {"populate_by_name": True}
 
@@ -112,6 +115,53 @@ class FigureAnnotationModel(BaseModel):
     token: str = "muted"
 
 
+class FigureArrowModel(BaseModel):
+    """矢量箭头（力 / 速度 / 场方向）：从 from 指向 to。"""
+
+    id: str = ""
+    from_: list[float] = Field(default_factory=lambda: [0.0, 0.0], alias="from")
+    to: list[float] = Field(default_factory=lambda: [1.0, 0.0])
+    label: str = ""
+    token: str = "danger"
+    style: str = "solid"
+
+    model_config = {"populate_by_name": True}
+
+
+class FigureEllipseModel(BaseModel):
+    """椭圆（轨道 / 截面等）：中心、半轴与旋转角（角度制，逆时针为正）。"""
+
+    id: str = ""
+    center: list[float] = Field(default_factory=lambda: [0.0, 0.0])
+    rx: float = 1.0
+    ry: float = 1.0
+    rotation: float = 0.0
+    label: str = ""
+    token: str = "info"
+    style: str = "dashed"
+
+
+class FigurePolylineModel(BaseModel):
+    """折线 / 多段线（弹簧、容器轮廓等）。"""
+
+    id: str = ""
+    points: list[list[float]] = Field(default_factory=list)
+    closed: bool = False
+    label: str = ""
+    token: str = "primary"
+    style: str = "solid"
+
+
+class FigureFulcrumModel(BaseModel):
+    """支点符号（三角形底座）：at 为支点顶点。"""
+
+    id: str = ""
+    at: list[float] = Field(default_factory=lambda: [0.0, 0.0])
+    size: float = 0.8
+    label: str = ""
+    token: str = "primary"
+
+
 class FigureMarkModel(BaseModel):
     """一个几何标记（如直角标记）。"""
 
@@ -133,6 +183,10 @@ class FigureRequest(BaseModel):
     segments: list[FigureSegmentModel] = Field(default_factory=list)
     polygons: list[FigurePolygonModel] = Field(default_factory=list)
     circles: list[FigureCircleModel] = Field(default_factory=list)
+    arrows: list[FigureArrowModel] = Field(default_factory=list)
+    ellipses: list[FigureEllipseModel] = Field(default_factory=list)
+    polylines: list[FigurePolylineModel] = Field(default_factory=list)
+    fulcrums: list[FigureFulcrumModel] = Field(default_factory=list)
     annotations: list[FigureAnnotationModel] = Field(default_factory=list)
     marks: list[FigureMarkModel] = Field(default_factory=list)
     # 字段名避开 pydantic 的 validate：对外仍然用 "validate" 这个键
@@ -166,6 +220,10 @@ class FigureIntentModel(BaseModel):
     segments: list[FigureSegmentModel] = Field(default_factory=list)
     polygons: list[FigurePolygonModel] = Field(default_factory=list)
     circles: list[FigureCircleModel] = Field(default_factory=list)
+    arrows: list[FigureArrowModel] = Field(default_factory=list)
+    ellipses: list[FigureEllipseModel] = Field(default_factory=list)
+    polylines: list[FigurePolylineModel] = Field(default_factory=list)
+    fulcrums: list[FigureFulcrumModel] = Field(default_factory=list)
     annotations: list[FigureAnnotationModel] = Field(default_factory=list)
     marks: list[FigureMarkModel] = Field(default_factory=list)
 
@@ -174,11 +232,13 @@ class FigureIntentModel(BaseModel):
 
 
 #: 给模型的结构化输出 schema（手写扁平版，避免 $defs 让小模型看不懂）。
+TOKEN_ENUM = ["primary", "accent", "success", "warning", "danger", "info", "muted"]
+
 FIGURE_INTENT_SCHEMA: dict = {
     "type": "object",
     "additionalProperties": False,
     "properties": {
-        "kind": {"type": "string", "enum": ["coordinate", "geometry", "hybrid"]},
+        "kind": {"type": "string", "enum": ["coordinate", "geometry", "hybrid", "diagram"]},
         "title": {"type": "string"},
         "axes": {
             "type": "object",
@@ -213,18 +273,7 @@ FIGURE_INTENT_SCHEMA: dict = {
                     "id": {"type": "string"},
                     "expr": {"type": "string"},
                     "label": {"type": "string"},
-                    "token": {
-                        "type": "string",
-                        "enum": [
-                            "primary",
-                            "accent",
-                            "success",
-                            "warning",
-                            "danger",
-                            "info",
-                            "muted",
-                        ],
-                    },
+                    "token": {"type": "string", "enum": TOKEN_ENUM},
                     "domain": {"type": "array", "items": {"type": "number"}},
                 },
             },
@@ -239,6 +288,22 @@ FIGURE_INTENT_SCHEMA: dict = {
                     "x": {"type": "number"},
                     "y": {"type": "number"},
                     "label": {"type": "string"},
+                    "token": {"type": "string", "enum": TOKEN_ENUM},
+                },
+            },
+        },
+        "segments": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "additionalProperties": False,
+                "properties": {
+                    "id": {"type": "string"},
+                    "from": {"type": "array", "items": {"type": "number"}},
+                    "to": {"type": "array", "items": {"type": "number"}},
+                    "label": {"type": "string"},
+                    "token": {"type": "string", "enum": TOKEN_ENUM},
+                    "style": {"type": "string", "enum": ["solid", "dashed"]},
                 },
             },
         },
@@ -251,6 +316,7 @@ FIGURE_INTENT_SCHEMA: dict = {
                     "id": {"type": "string"},
                     "points": {"type": "array", "items": {"type": "array", "items": {"type": "number"}}},
                     "label": {"type": "string"},
+                    "token": {"type": "string", "enum": TOKEN_ENUM},
                 },
             },
         },
@@ -264,6 +330,83 @@ FIGURE_INTENT_SCHEMA: dict = {
                     "center": {"type": "array", "items": {"type": "number"}},
                     "radius": {"type": "number"},
                     "label": {"type": "string"},
+                    "token": {"type": "string", "enum": TOKEN_ENUM},
+                },
+            },
+        },
+        "arrows": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "additionalProperties": False,
+                "properties": {
+                    "id": {"type": "string"},
+                    "from": {"type": "array", "items": {"type": "number"}},
+                    "to": {"type": "array", "items": {"type": "number"}},
+                    "label": {"type": "string"},
+                    "token": {"type": "string", "enum": TOKEN_ENUM},
+                    "style": {"type": "string", "enum": ["solid", "dashed"]},
+                },
+            },
+        },
+        "ellipses": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "additionalProperties": False,
+                "properties": {
+                    "id": {"type": "string"},
+                    "center": {"type": "array", "items": {"type": "number"}},
+                    "rx": {"type": "number"},
+                    "ry": {"type": "number"},
+                    "rotation": {"type": "number"},
+                    "label": {"type": "string"},
+                    "token": {"type": "string", "enum": TOKEN_ENUM},
+                    "style": {"type": "string", "enum": ["solid", "dashed"]},
+                },
+            },
+        },
+        "polylines": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "additionalProperties": False,
+                "properties": {
+                    "id": {"type": "string"},
+                    "points": {"type": "array", "items": {"type": "array", "items": {"type": "number"}}},
+                    "closed": {"type": "boolean"},
+                    "label": {"type": "string"},
+                    "token": {"type": "string", "enum": TOKEN_ENUM},
+                    "style": {"type": "string", "enum": ["solid", "dashed"]},
+                },
+            },
+        },
+        "fulcrums": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "additionalProperties": False,
+                "properties": {
+                    "id": {"type": "string"},
+                    "at": {"type": "array", "items": {"type": "number"}},
+                    "size": {"type": "number"},
+                    "label": {"type": "string"},
+                    "token": {"type": "string", "enum": TOKEN_ENUM},
+                },
+            },
+        },
+        "annotations": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "additionalProperties": False,
+                "properties": {
+                    "id": {"type": "string"},
+                    "text": {"type": "string"},
+                    "x": {"type": "number"},
+                    "y": {"type": "number"},
+                    "anchor": {"type": "string", "enum": ["ne", "nw", "se", "sw", "n", "s", "e", "w"]},
+                    "token": {"type": "string", "enum": TOKEN_ENUM},
                 },
             },
         },

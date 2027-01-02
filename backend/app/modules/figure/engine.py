@@ -27,10 +27,13 @@ from app.modules.tools.params import ParamError, param_payload, parse_params, su
 from edagent.tools import function_graph
 from edagent.tools.function_graph import ExpressionError, build_graph_spec
 
-TOOL_VERSION = "figure@1.0.0"
+TOOL_VERSION = "figure@2.0.0"
 
 #: 图形种类（与 figure-spec.json 的 kinds 一致）
-KINDS: tuple[str, ...] = ("coordinate", "geometry", "hybrid")
+#: diagram：物理/工程示意图（不画坐标轴，用 arrows/ellipses/polylines/fulcrums 等描述装置与受力）
+KINDS: tuple[str, ...] = ("coordinate", "geometry", "hybrid", "diagram")
+#: 线型
+STYLES: tuple[str, ...] = ("solid", "dashed")
 #: 语义色名（前端映射到当前主题的令牌，不是色值）
 TOKENS: tuple[str, ...] = (
     "primary",
@@ -217,6 +220,45 @@ def _coords_of(spec: dict[str, Any]) -> list[tuple[float, float]]:
         if center is not None and radius is not None and radius > 0:
             coords.append((center[0] - radius, center[1] - radius))
             coords.append((center[0] + radius, center[1] + radius))
+    for arrow in spec.get("arrows") or []:
+        if not isinstance(arrow, dict):
+            continue
+        for key in ("from", "to"):
+            pair = _pair(arrow.get(key))
+            if pair is not None:
+                coords.append(pair)
+    for ellipse in spec.get("ellipses") or []:
+        if not isinstance(ellipse, dict):
+            continue
+        center = _pair(ellipse.get("center"))
+        rx = _numeric(ellipse.get("rx"))
+        ry = _numeric(ellipse.get("ry"))
+        if center is not None and rx is not None and ry is not None and rx > 0 and ry > 0:
+            reach = max(rx, ry)
+            coords.append((center[0] - reach, center[1] - reach))
+            coords.append((center[0] + reach, center[1] + reach))
+    for polyline in spec.get("polylines") or []:
+        if not isinstance(polyline, dict):
+            continue
+        for item in polyline.get("points") or []:
+            pair = _pair(item)
+            if pair is not None:
+                coords.append(pair)
+    for fulcrum in spec.get("fulcrums") or []:
+        if not isinstance(fulcrum, dict):
+            continue
+        at = _pair(fulcrum.get("at"))
+        size = _numeric(fulcrum.get("size")) or 0.8
+        if at is not None:
+            coords.append((at[0] - size, at[1] - size))
+            coords.append((at[0] + size, at[1]))
+    for annotation in spec.get("annotations") or []:
+        if not isinstance(annotation, dict):
+            continue
+        x = _numeric(annotation.get("x"))
+        y = _numeric(annotation.get("y"))
+        if x is not None and y is not None:
+            coords.append((x, y))
     return coords
 
 
@@ -324,6 +366,9 @@ def _check_segment(
             problems.append(
                 f"线段 {sid} 的 {key} ({_fmt(pair[0])}, {_fmt(pair[1])}) 超出视窗"
             )
+    style = segment.get("style")
+    if style is not None and str(style) not in STYLES:
+        problems.append(f"线段 {sid} 的 style 不合法：{style}")
     token = segment.get("token")
     if token is not None and str(token) not in TOKENS:
         problems.append(f"线段 {sid} 的 token 不合法：{token}")
@@ -375,6 +420,111 @@ def _check_circle(
     token = circle.get("token")
     if token is not None and str(token) not in TOKENS:
         problems.append(f"圆 {cid} 的 token 不合法：{token}")
+    return problems
+
+
+def _check_arrow(
+    arrow: dict[str, Any],
+    x_range: tuple[float, float] | None,
+    y_range: tuple[float, float] | None,
+) -> list[str]:
+    """力/速度等矢量箭头：起点终点坐标、长度非零、样式与色名合法。"""
+
+    problems: list[str] = []
+    aid = str(arrow.get("id") or "（未命名箭头）")
+    ends: list[tuple[float, float]] = []
+    for key in ("from", "to"):
+        pair = _pair(arrow.get(key))
+        if pair is None:
+            problems.append(f"箭头 {aid} 的 {key} 坐标不合法")
+            continue
+        ends.append(pair)
+        if not _in_view(pair[0], pair[1], x_range, y_range):
+            problems.append(f"箭头 {aid} 的 {key} ({_fmt(pair[0])}, {_fmt(pair[1])}) 超出视窗")
+    if len(ends) == 2 and abs(ends[0][0] - ends[1][0]) < 1e-9 and abs(ends[0][1] - ends[1][1]) < 1e-9:
+        problems.append(f"箭头 {aid} 的长度不能为 0")
+    style = arrow.get("style")
+    if style is not None and str(style) not in STYLES:
+        problems.append(f"箭头 {aid} 的 style 不合法：{style}")
+    token = arrow.get("token")
+    if token is not None and str(token) not in TOKENS:
+        problems.append(f"箭头 {aid} 的 token 不合法：{token}")
+    return problems
+
+
+def _check_ellipse(
+    ellipse: dict[str, Any],
+    x_range: tuple[float, float] | None,
+    y_range: tuple[float, float] | None,
+) -> list[str]:
+    problems: list[str] = []
+    eid = str(ellipse.get("id") or ellipse.get("label") or "（未命名椭圆）")
+    center = _pair(ellipse.get("center"))
+    if center is None:
+        problems.append(f"椭圆 {eid} 的圆心坐标不合法")
+    rx = _numeric(ellipse.get("rx"))
+    ry = _numeric(ellipse.get("ry"))
+    if rx is None or ry is None or rx <= 0 or ry <= 0:
+        problems.append(f"椭圆 {eid} 的 rx/ry 必须为正数")
+    if center is not None:
+        reach = max(rx or 0, ry or 0)
+        for dx, dy in ((0, 0), (-reach, 0), (reach, 0), (0, -reach), (0, reach)):
+            if not _in_view(center[0] + dx, center[1] + dy, x_range, y_range):
+                problems.append(f"椭圆 {eid} 超出视窗")
+                break
+    rotation = ellipse.get("rotation")
+    if rotation is not None and _numeric(rotation) is None:
+        problems.append(f"椭圆 {eid} 的 rotation 必须是数字（角度制）")
+    token = ellipse.get("token")
+    if token is not None and str(token) not in TOKENS:
+        problems.append(f"椭圆 {eid} 的 token 不合法：{token}")
+    return problems
+
+
+def _check_polyline(
+    polyline: dict[str, Any],
+    x_range: tuple[float, float] | None,
+    y_range: tuple[float, float] | None,
+) -> list[str]:
+    problems: list[str] = []
+    pid = str(polyline.get("id") or "（未命名折线）")
+    points = polyline.get("points") or []
+    if len(points) < 2:
+        problems.append(f"折线 {pid} 至少要 2 个顶点（当前 {len(points)} 个）")
+    for index, item in enumerate(points):
+        pair = _pair(item)
+        if pair is None:
+            problems.append(f"折线 {pid} 的第 {index + 1} 个顶点坐标不合法")
+            continue
+        if not _in_view(pair[0], pair[1], x_range, y_range):
+            problems.append(f"折线 {pid} 的顶点 {index + 1} 超出视窗")
+    style = polyline.get("style")
+    if style is not None and str(style) not in STYLES:
+        problems.append(f"折线 {pid} 的 style 不合法：{style}")
+    token = polyline.get("token")
+    if token is not None and str(token) not in TOKENS:
+        problems.append(f"折线 {pid} 的 token 不合法：{token}")
+    return problems
+
+
+def _check_fulcrum(
+    fulcrum: dict[str, Any],
+    x_range: tuple[float, float] | None,
+    y_range: tuple[float, float] | None,
+) -> list[str]:
+    problems: list[str] = []
+    fid = str(fulcrum.get("id") or fulcrum.get("label") or "（未命名支点）")
+    at = _pair(fulcrum.get("at"))
+    if at is None:
+        problems.append(f"支点 {fid} 的 at 坐标不合法")
+    elif not _in_view(at[0], at[1], x_range, y_range):
+        problems.append(f"支点 {fid} 的坐标 ({_fmt(at[0])}, {_fmt(at[1])}) 超出视窗")
+    size = _numeric(fulcrum.get("size"))
+    if size is not None and size <= 0:
+        problems.append(f"支点 {fid} 的 size 必须为正数")
+    token = fulcrum.get("token")
+    if token is not None and str(token) not in TOKENS:
+        problems.append(f"支点 {fid} 的 token 不合法：{token}")
     return problems
 
 
@@ -448,7 +598,14 @@ def validate_figure(spec: dict) -> list[str]:
     segments = [s for s in (spec.get("segments") or []) if isinstance(s, dict)]
     polygons = [p for p in (spec.get("polygons") or []) if isinstance(p, dict)]
     circles = [c for c in (spec.get("circles") or []) if isinstance(c, dict)]
-    geometry_count = len(points) + len(segments) + len(polygons) + len(circles)
+    arrows = [a for a in (spec.get("arrows") or []) if isinstance(a, dict)]
+    ellipses = [e for e in (spec.get("ellipses") or []) if isinstance(e, dict)]
+    polylines = [p for p in (spec.get("polylines") or []) if isinstance(p, dict)]
+    fulcrums = [f for f in (spec.get("fulcrums") or []) if isinstance(f, dict)]
+    geometry_count = (
+        len(points) + len(segments) + len(polygons) + len(circles)
+        + len(arrows) + len(ellipses) + len(polylines) + len(fulcrums)
+    )
 
     # kind 与内容自洽
     if kind == "coordinate":
@@ -468,10 +625,15 @@ def validate_figure(spec: dict) -> list[str]:
             problems.append("hybrid 图里必须有函数")
         if geometry_count == 0:
             problems.append("hybrid 图里必须有几何对象")
+    elif kind == "diagram":
+        if geometry_count == 0:
+            problems.append("diagram 图里没有图形对象")
+        if functions:
+            problems.append("diagram 图里不应有函数（坐标曲线请用 coordinate/hybrid）")
 
     # id 唯一
     ids: list[str] = []
-    for group in (functions, points, segments, polygons, circles):
+    for group in (functions, points, segments, polygons, circles, arrows, ellipses, polylines, fulcrums):
         for item in group:
             item_id = str(item.get("id") or "")
             if item_id:
@@ -490,6 +652,14 @@ def validate_figure(spec: dict) -> list[str]:
         problems.extend(_check_polygon(polygon, x_range, y_range))
     for circle in circles:
         problems.extend(_check_circle(circle, x_range, y_range))
+    for arrow in arrows:
+        problems.extend(_check_arrow(arrow, x_range, y_range))
+    for ellipse in ellipses:
+        problems.extend(_check_ellipse(ellipse, x_range, y_range))
+    for polyline in polylines:
+        problems.extend(_check_polyline(polyline, x_range, y_range))
+    for fulcrum in fulcrums:
+        problems.extend(_check_fulcrum(fulcrum, x_range, y_range))
     for annotation in spec.get("annotations") or []:
         if isinstance(annotation, dict):
             problems.extend(_check_annotation(annotation))
@@ -711,6 +881,7 @@ def complete_axes(spec: dict) -> dict:
         },
         "grid": True,
         "origin": True,
+        "show": str(out.get("kind") or "coordinate") != "diagram",
         "unit_x": 1.0,
         "unit_y": 1.0,
     }
@@ -793,6 +964,7 @@ def build_figure(spec: dict) -> dict:
         },
         "grid": bool(axes_in.get("grid", True)),
         "origin": bool(axes_in.get("origin", True)),
+        "show": bool(axes_in.get("show", str(spec.get("kind") or "coordinate") != "diagram")),
         "unit_x": float(axes_in.get("unit_x") or 1),
         "unit_y": float(axes_in.get("unit_y") or 1),
     }
@@ -818,6 +990,10 @@ def build_figure(spec: dict) -> dict:
         "segments": [s for s in (spec.get("segments") or []) if isinstance(s, dict)],
         "polygons": [p for p in (spec.get("polygons") or []) if isinstance(p, dict)],
         "circles": [c for c in (spec.get("circles") or []) if isinstance(c, dict)],
+        "arrows": [a for a in (spec.get("arrows") or []) if isinstance(a, dict)],
+        "ellipses": [e for e in (spec.get("ellipses") or []) if isinstance(e, dict)],
+        "polylines": [p for p in (spec.get("polylines") or []) if isinstance(p, dict)],
+        "fulcrums": [f for f in (spec.get("fulcrums") or []) if isinstance(f, dict)],
         "annotations": [a for a in (spec.get("annotations") or []) if isinstance(a, dict)],
         "marks": [m for m in (spec.get("marks") or []) if isinstance(m, dict)],
         "intersections": _intersections(functions, trees),
@@ -838,6 +1014,10 @@ _QUESTION_KEYS = (
     "segments",
     "polygons",
     "circles",
+    "arrows",
+    "ellipses",
+    "polylines",
+    "fulcrums",
     "annotations",
 )
 _QUESTION_FUNCTION_KEYS = ("id", "expr", "label", "style", "token", "visible", "domain")

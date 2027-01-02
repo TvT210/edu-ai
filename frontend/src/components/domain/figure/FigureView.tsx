@@ -177,8 +177,13 @@ export function FigureView({
   const segments = computed?.segments ?? spec.segments ?? [];
   const polygons = computed?.polygons ?? spec.polygons ?? [];
   const circles = computed?.circles ?? spec.circles ?? [];
+  const arrows = computed?.arrows ?? spec.arrows ?? [];
+  const ellipses = computed?.ellipses ?? spec.ellipses ?? [];
+  const polylines = computed?.polylines ?? spec.polylines ?? [];
+  const fulcrums = computed?.fulcrums ?? spec.fulcrums ?? [];
   const annotations = computed?.annotations ?? spec.annotations ?? [];
   const marks = computed?.marks ?? spec.marks ?? [];
+  const showAxes = axes?.show !== false;
 
   // 可动参数：本地重采样（后端给的采样点只对应初始参数值）
   const sampled = useMemo(() => {
@@ -335,6 +340,8 @@ export function FigureView({
           className="fill-surface-2 stroke-line"
         />
 
+        {showAxes ? (
+          <>
         {/* 网格线 */}
         {axes?.grid !== false
           ? xTicks.map((tick) => (
@@ -429,6 +436,59 @@ export function FigureView({
         >
           {axes?.y?.label || "y"}
         </text>
+          </>
+        ) : null}
+
+        {/* 椭圆（轨道 / 截面） */}
+        {ellipses.map((ellipse, index) => {
+          const center = projectPoint(
+            [ellipse.center[0], ellipse.center[1]],
+            view,
+            box,
+          );
+          const rx = Math.abs(
+            projectX(ellipse.center[0] + ellipse.rx, view.x, box) - center.x,
+          );
+          const ry = Math.abs(
+            projectY(ellipse.center[1] + ellipse.ry, view.y, box) - center.y,
+          );
+          const rotation = ellipse.rotation ?? 0;
+          return (
+            <g key={`ellipse-${ellipse.id ?? index}`}>
+              <ellipse
+                cx={center.x}
+                cy={center.y}
+                rx={rx}
+                ry={ry}
+                transform={
+                  rotation
+                    ? `rotate(${-rotation} ${center.x} ${center.y})`
+                    : undefined
+                }
+                className={`${tokenClass(ellipse.token, "fill-soft")} ${tokenClass(
+                  ellipse.token,
+                  "stroke",
+                )}`}
+                fillOpacity="0.28"
+                strokeWidth="2"
+                strokeDasharray={ellipse.style === "dashed" ? "9 6" : undefined}
+              />
+              {ellipse.label ? (
+                <text
+                  x={center.x}
+                  y={Math.min(center.y + ry + 16, box.top + box.height - 4)}
+                  textAnchor="middle"
+                  fontSize="13"
+                  className={`${tokenClass(ellipse.token, "fill")} stroke-surface`}
+                  strokeWidth="3"
+                  paintOrder="stroke"
+                >
+                  {ellipse.label}
+                </text>
+              ) : null}
+            </g>
+          );
+        })}
 
         {/* 多边形 */}
         {polygons.map((polygon, index) => (
@@ -466,18 +526,35 @@ export function FigureView({
             projectY(circle.center[1] + circle.radius, view.y, box) - center.y,
           );
           return (
-            <ellipse
-              key={`circle-${circle.id ?? index}`}
-              cx={center.x}
-              cy={center.y}
-              rx={radiusX}
-              ry={radiusY}
-              className={`${tokenClass(circle.token, "fill-soft")} ${tokenClass(
-                circle.token,
-                "stroke",
-              )}`}
-              strokeWidth="2"
-            />
+            <g key={`circle-${circle.id ?? index}`}>
+              <ellipse
+                cx={center.x}
+                cy={center.y}
+                rx={radiusX}
+                ry={radiusY}
+                fillOpacity="0.55"
+                className={`${tokenClass(circle.token, "fill-soft")} ${tokenClass(
+                  circle.token,
+                  "stroke",
+                )}`}
+                strokeWidth="2"
+              />
+              {circle.label ? (
+                <text
+                  x={Math.min(center.x + radiusX + 6, box.left + box.width - 6)}
+                  y={center.y + 4}
+                  textAnchor={
+                    center.x + radiusX + 6 > box.left + box.width - 90 ? "end" : "start"
+                  }
+                  fontSize="13"
+                  className={`${tokenClass(circle.token, "fill")} stroke-surface`}
+                  strokeWidth="3"
+                  paintOrder="stroke"
+                >
+                  {circle.label}
+                </text>
+              ) : null}
+            </g>
           );
         })}
 
@@ -494,6 +571,7 @@ export function FigureView({
                 y2={to.y}
                 className={tokenClass(segment.token, "stroke")}
                 strokeWidth="2.5"
+                strokeDasharray={segment.style === "dashed" ? "8 6" : undefined}
               />
               {segment.label ? (
                 <text
@@ -506,6 +584,107 @@ export function FigureView({
                   paintOrder="stroke"
                 >
                   {segment.label}
+                </text>
+              ) : null}
+            </g>
+          );
+        })}
+
+        {/* 折线（弹簧 / 容器轮廓 / 导线） */}
+        {polylines.map((polyline, index) => {
+          const pts = (polyline.points ?? [])
+            .map((vertex) => {
+              const p = projectPoint([vertex[0], vertex[1]], view, box);
+              return `${p.x.toFixed(2)},${p.y.toFixed(2)}`;
+            })
+            .join(" ");
+          const Tag = polyline.closed ? "polygon" : "polyline";
+          return (
+            <Tag
+              key={`polyline-${polyline.id ?? index}`}
+              points={pts}
+              fill={polyline.closed ? tokenClass(polyline.token, "fill-soft") : "none"}
+              className={tokenClass(polyline.token, "stroke")}
+              strokeWidth="2.4"
+              strokeLinejoin="round"
+              strokeLinecap="round"
+              strokeDasharray={polyline.style === "dashed" ? "8 6" : undefined}
+            />
+          );
+        })}
+
+        {/* 支点（三角形底座） */}
+        {fulcrums.map((fulcrum, index) => {
+          const size = fulcrum.size ?? 0.8;
+          const apex = projectPoint([fulcrum.at[0], fulcrum.at[1]], view, box);
+          const left = projectPoint(
+            [fulcrum.at[0] - size * 0.6, fulcrum.at[1] - size],
+            view,
+            box,
+          );
+          const right = projectPoint(
+            [fulcrum.at[0] + size * 0.6, fulcrum.at[1] - size],
+            view,
+            box,
+          );
+          return (
+            <polygon
+              key={`fulcrum-${fulcrum.id ?? index}`}
+              points={`${apex.x.toFixed(2)},${apex.y.toFixed(2)} ${left.x.toFixed(
+                2,
+              )},${left.y.toFixed(2)} ${right.x.toFixed(2)},${right.y.toFixed(2)}`}
+              className={`fill-surface ${tokenClass(fulcrum.token, "stroke")}`}
+              strokeWidth="2.2"
+              strokeLinejoin="round"
+            />
+          );
+        })}
+
+        {/* 箭头（力 / 速度 / 场方向） */}
+        {arrows.map((arrow, index) => {
+          const from = projectPoint([arrow.from[0], arrow.from[1]], view, box);
+          const to = projectPoint([arrow.to[0], arrow.to[1]], view, box);
+          const dx = to.x - from.x;
+          const dy = to.y - from.y;
+          const length = Math.hypot(dx, dy) || 1;
+          const ux = dx / length;
+          const uy = dy / length;
+          const head = Math.min(11, Math.max(7, length * 0.32));
+          const half = head * 0.42;
+          const bx = to.x - ux * head;
+          const by = to.y - uy * head;
+          const px = -uy;
+          const py = ux;
+          const p1 = `${to.x.toFixed(2)},${to.y.toFixed(2)}`;
+          const p2 = `${(bx + px * half).toFixed(2)},${(by + py * half).toFixed(2)}`;
+          const p3 = `${(bx - px * half).toFixed(2)},${(by - py * half).toFixed(2)}`;
+          return (
+            <g key={`arrow-${arrow.id ?? index}`}>
+              <line
+                x1={from.x}
+                y1={from.y}
+                x2={bx}
+                y2={by}
+                className={tokenClass(arrow.token, "stroke")}
+                strokeWidth="2.4"
+                strokeLinecap="round"
+                strokeDasharray={arrow.style === "dashed" ? "8 6" : undefined}
+              />
+              <polygon
+                points={`${p1} ${p2} ${p3}`}
+                className={tokenClass(arrow.token, "fill")}
+              />
+              {arrow.label ? (
+                <text
+                  x={(from.x + to.x) / 2}
+                  y={(from.y + to.y) / 2 - 8}
+                  textAnchor="middle"
+                  fontSize="13"
+                  className={`${tokenClass(arrow.token, "fill")} stroke-surface`}
+                  strokeWidth="3"
+                  paintOrder="stroke"
+                >
+                  {arrow.label}
                 </text>
               ) : null}
             </g>

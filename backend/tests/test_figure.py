@@ -378,3 +378,67 @@ async def test_from_text_degrades_when_model_output_invalid(client):
     assert body["data"]["degraded"] is True
     assert body["data"]["figure"] is None
     assert body["data"]["reason"]
+
+
+def test_diagram_kind_with_physics_primitives():
+    """figure-spec@2.0：diagram 支持箭头/椭圆/折线/支点，默认不画坐标轴。"""
+
+    spec = {
+        "kind": "diagram",
+        "title": "杠杆示意",
+        "points": [{"id": "O", "x": 0, "y": 0, "label": "O"}],
+        "segments": [{"id": "bar", "from": [-3, 0], "to": [3, 0], "token": "primary"}],
+        "fulcrums": [{"id": "ful", "at": [0, 0], "label": "支点"}],
+        "arrows": [{"id": "F1", "from": [3, 0], "to": [3, -2], "label": "F₁", "token": "danger"}],
+        "ellipses": [{"id": "orbit", "center": [0, 0], "rx": 4, "ry": 2.5, "label": "轨道"}],
+        "polylines": [
+            {"id": "spring", "points": [[-2, 1], [-1.8, 1.2], [-1.6, 0.8], [-1.4, 1.2]], "token": "warning"}
+        ],
+        "annotations": [{"id": "n", "text": "l₁", "x": 1, "y": -1}],
+    }
+    assert engine.validate_figure(spec) == []
+    out = engine.build_figure(spec)
+    assert out["kind"] == "diagram"
+    assert out["axes"]["show"] is False
+    assert len(out["arrows"]) == 1
+    assert len(out["ellipses"]) == 1
+    assert len(out["polylines"]) == 1
+    assert len(out["fulcrums"]) == 1
+    assert out["axes"]["x"]["min"] <= -4 and out["axes"]["x"]["max"] >= 4
+
+
+def test_diagram_validates_new_primitives():
+    spec = {
+        "kind": "diagram",
+        "arrows": [{"id": "a1", "from": [0, 0], "to": [0, 0]}],
+        "ellipses": [{"id": "e1", "center": [0, 0], "rx": -1, "ry": 2}],
+        "polylines": [{"id": "p1", "points": [[0, 0]]}],
+        "fulcrums": [{"id": "f1", "at": [0, 0], "size": -1}],
+    }
+    problems = engine.validate_figure(spec)
+    assert any("长度不能为 0" in p for p in problems)
+    assert any("rx/ry 必须为正数" in p for p in problems)
+    assert any("至少要 2 个顶点" in p for p in problems)
+    assert any("size 必须为正数" in p for p in problems)
+
+
+def test_diagram_rejects_functions():
+    spec = {
+        "kind": "diagram",
+        "functions": [{"id": "f1", "expr": "x"}],
+        "points": [{"id": "P", "x": 1, "y": 1}],
+    }
+    problems = engine.validate_figure(spec)
+    assert any("diagram 图里不应有函数" in p for p in problems)
+
+
+def test_complete_axes_includes_annotations():
+    spec = {
+        "kind": "diagram",
+        "points": [{"id": "P", "x": 0, "y": 0}],
+        "annotations": [{"id": "t", "text": "说明文字", "x": 3, "y": 4}],
+    }
+    completed = engine.complete_axes(spec)
+    assert completed["axes"]["show"] is False
+    assert completed["axes"]["x"]["max"] >= 3
+    assert completed["axes"]["y"]["max"] >= 4

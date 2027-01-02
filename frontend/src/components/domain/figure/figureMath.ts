@@ -69,6 +69,44 @@ export type FigureSegmentSpec = {
   to: number[];
   label?: string;
   token?: FigureToken;
+  style?: string;
+};
+
+export type FigureArrowSpec = {
+  id?: string;
+  from: number[];
+  to: number[];
+  label?: string;
+  token?: FigureToken;
+  style?: string;
+};
+
+export type FigureEllipseSpec = {
+  id?: string;
+  center: number[];
+  rx: number;
+  ry: number;
+  rotation?: number;
+  label?: string;
+  token?: FigureToken;
+  style?: string;
+};
+
+export type FigurePolylineSpec = {
+  id?: string;
+  points: number[][];
+  closed?: boolean;
+  label?: string;
+  token?: FigureToken;
+  style?: string;
+};
+
+export type FigureFulcrumSpec = {
+  id?: string;
+  at: number[];
+  size?: number;
+  label?: string;
+  token?: FigureToken;
 };
 
 export type FigurePolygonSpec = {
@@ -115,6 +153,8 @@ export type FigureAxesSpec = {
   y?: FigureAxisSpec;
   grid?: boolean;
   origin?: boolean;
+  /** 是否绘制坐标轴（diagram 默认不画） */
+  show?: boolean;
   unit_x?: number;
   unit_y?: number;
 };
@@ -128,6 +168,10 @@ export type FigureSpec = {
   segments?: FigureSegmentSpec[];
   polygons?: FigurePolygonSpec[];
   circles?: FigureCircleSpec[];
+  arrows?: FigureArrowSpec[];
+  ellipses?: FigureEllipseSpec[];
+  polylines?: FigurePolylineSpec[];
+  fulcrums?: FigureFulcrumSpec[];
   annotations?: FigureAnnotationSpec[];
   marks?: FigureMarkSpec[];
 };
@@ -162,6 +206,7 @@ export type FigureComputed = {
     y?: FigureAxisSpec;
     grid?: boolean;
     origin?: boolean;
+    show?: boolean;
   };
   axes_suggested?: { x?: FigureAxisSpec; y?: FigureAxisSpec };
   functions?: FigureComputedFunction[];
@@ -169,6 +214,10 @@ export type FigureComputed = {
   segments?: FigureSegmentSpec[];
   polygons?: FigurePolygonSpec[];
   circles?: FigureCircleSpec[];
+  arrows?: FigureArrowSpec[];
+  ellipses?: FigureEllipseSpec[];
+  polylines?: FigurePolylineSpec[];
+  fulcrums?: FigureFulcrumSpec[];
   annotations?: FigureAnnotationSpec[];
   marks?: FigureMarkSpec[];
   intersections?: { x: number; y: number; functions?: string[] }[];
