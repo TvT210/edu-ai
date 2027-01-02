@@ -60,6 +60,7 @@ class StorageConfig(BaseModel):
     upload_dir: str = "backend/data/uploads"
     export_dir: str = "backend/data/exports"
     audio_dir: str = "backend/data/audio"
+    image_dir: str = "backend/data/question_images"
     max_file_mb: int = 50
 
 

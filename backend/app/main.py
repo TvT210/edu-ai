@@ -32,6 +32,7 @@ from app.modules import (
     meta_router,
     papers_router,
     questions_router,
+    question_image_router,
     tools_router,
     tutor_router,
 )
@@ -77,6 +78,7 @@ def create_app() -> FastAPI:
     app.include_router(tools_router, prefix=cfg.api_prefix)
     app.include_router(tutor_router, prefix=cfg.api_prefix)
     app.include_router(questions_router, prefix=cfg.api_prefix)
+    app.include_router(question_image_router, prefix=cfg.api_prefix)
     app.include_router(papers_router, prefix=cfg.api_prefix)
     app.include_router(exports_router, prefix=cfg.api_prefix)
     app.include_router(analytics_router, prefix=cfg.api_prefix)

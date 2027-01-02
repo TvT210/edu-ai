@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
 from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -64,6 +64,36 @@ async def generate(req: GenerateRequest, session: AsyncSession = Depends(get_ses
     return ok(result)
 
 
+@questions_router.post("/import-pdf")
+async def import_pdf(
+    file: UploadFile = File(...),
+    subject: str = Form("物理"),
+    material_id: str = Form(""),
+    created_by: str = Form("dev"),
+    session: AsyncSession = Depends(get_session),
+):
+    """一次导入 PDF 试卷：切题 → 标准化 → 去重 → 原图无损抽取与题号绑定。"""
+
+    from app.modules.exam.importer import import_pdf_questions
+
+    pdf_bytes = await file.read()
+    result = await import_pdf_questions(
+        session,
+        pdf_bytes,
+        subject=subject,
+        material_id=material_id,
+        created_by=created_by,
+    )
+    return ok(result)
+
+
+@questions_router.get("/matrix")
+async def matrix(session: AsyncSession = Depends(get_session)):
+    """题库矩阵统计（学科/题型/难度/知识点/配图数），组卷直查、零模型调用。"""
+
+    return ok(await service.question_matrix(session))
+
+
 @questions_router.get("/{question_id}")
 async def question_detail(question_id: str, session: AsyncSession = Depends(get_session)):
     """题目详情（含解析、知识点、难度、审题状态）。"""
@@ -85,6 +115,41 @@ async def review(question_id: str, req: ReviewRequest, session: AsyncSession = D
 
     question, record = await service.review_question(session, question_id, req)
     return ok({"question": service.question_payload(question), "review": record})
+
+
+@questions_router.get("/{question_id}/images")
+async def list_question_images(question_id: str, session: AsyncSession = Depends(get_session)):
+    """题目原图资产列表（原字节、原像素尺寸，含下载地址）。"""
+
+    return ok(await service.question_images(session, question_id))
+
+
+question_image_router = APIRouter(prefix="/question-images", tags=["题库图片"])
+
+
+@question_image_router.get("/{image_id}/raw")
+async def download_question_image(image_id: str, session: AsyncSession = Depends(get_session)):
+    """下载题库原图（按原始格式与原始字节返回，不做缩放或重编码）。"""
+
+    path, filename = await service.question_image_file(session, image_id)
+    return FileResponse(
+        path,
+        media_type=_image_media_type(path.suffix),
+        headers={"Content-Disposition": f'inline; filename="{filename}"'},
+    )
+
+
+def _image_media_type(ext: str) -> str:
+    mapping = {
+        ".png": "image/png",
+        ".jpg": "image/jpeg",
+        ".jpeg": "image/jpeg",
+        ".gif": "image/gif",
+        ".webp": "image/webp",
+        ".bmp": "image/bmp",
+        ".tiff": "image/tiff",
+    }
+    return mapping.get(ext.lower(), "application/octet-stream")
 
 
 # ---------- 组卷 ----------

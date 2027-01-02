@@ -16,7 +16,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import REPO_ROOT, get_config
@@ -339,6 +339,7 @@ def question_payload(question: Question) -> dict[str, Any]:
         "stem": question.stem,
         "stem_plain": question.stem_plain or question.stem,
         "figure": figure,
+        "images": json.loads(question.image_paths) if question.image_paths else [],
         "options": options,
         "answer": question.answer,
         "analysis": question.analysis,
@@ -861,3 +862,93 @@ async def export_paper(
         "include_answers": include_answers,
     }
 
+
+
+# ---------- 题库图片资产与题库矩阵 ----------
+
+async def question_images(session: AsyncSession, question_id: str) -> list[dict[str, Any]]:
+    """取一道题关联的全部原图资产（保留原尺寸与原格式）。"""
+
+    from app.modules.exam.images import image_filename, question_image_payload
+    from app.modules.exam.models import QuestionImage
+
+    rows = (
+        await session.execute(
+            select(QuestionImage)
+            .where(QuestionImage.question_id == question_id)
+            .order_by(QuestionImage.page_no, QuestionImage.xref)
+        )
+    ).scalars().all()
+    result = []
+    for row in rows:
+        payload = question_image_payload(row)
+        payload["filename"] = image_filename(row)
+        result.append(payload)
+    return result
+
+
+async def question_image_file(session: AsyncSession, image_id: str) -> tuple[Path, str]:
+    """按 id 取原图文件路径与下载文件名。"""
+
+    from app.modules.exam.images import image_dir, image_filename
+    from app.modules.exam.models import QuestionImage
+
+    row = await session.get(QuestionImage, image_id)
+    if row is None or not row.rel_path:
+        raise AppError(ErrorCode.NOT_FOUND, f"图片不存在：{image_id}")
+    path = image_dir() / Path(row.rel_path).name
+    if not path.exists():
+        raise AppError(ErrorCode.NOT_FOUND, f"图片文件缺失：{image_id}")
+    return path, image_filename(row)
+
+
+async def question_matrix(session: AsyncSession) -> dict[str, Any]:
+    """题库矩阵统计：学科 × 题型 × 难度 × 知识点，供组卷直查（零模型调用）。"""
+
+    by_subject = (
+        await session.execute(
+            select(Question.subject, func.count(Question.id)).group_by(Question.subject)
+        )
+    ).all()
+    by_type = (
+        await session.execute(
+            select(Question.question_type, func.count(Question.id)).group_by(Question.question_type)
+        )
+    ).all()
+    by_difficulty = (
+        await session.execute(
+            select(Question.difficulty, func.count(Question.id)).group_by(Question.difficulty)
+        )
+    ).all()
+    by_status = (
+        await session.execute(
+            select(Question.status, func.count(Question.id)).group_by(Question.status)
+        )
+    ).all()
+    by_knowledge = (
+        await session.execute(
+            select(Question.subject, Question.knowledge_point, func.count(Question.id))
+            .where(Question.knowledge_point != "")
+            .group_by(Question.subject, Question.knowledge_point)
+        )
+    ).all()
+    with_images = (
+        await session.execute(
+            select(func.count(Question.id)).where(Question.image_paths != "")
+        )
+    ).scalar() or 0
+    total = (
+        await session.execute(select(func.count(Question.id)))
+    ).scalar() or 0
+    return {
+        "total": total,
+        "with_images": with_images,
+        "by_subject": {str(k): int(v) for k, v in by_subject},
+        "by_type": {str(k): int(v) for k, v in by_type},
+        "by_difficulty": {str(k): int(v) for k, v in by_difficulty},
+        "by_status": {str(k): int(v) for k, v in by_status},
+        "by_knowledge": [
+            {"subject": s, "knowledge_point": k, "count": int(c)}
+            for s, k, c in by_knowledge
+        ],
+    }

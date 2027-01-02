@@ -21,12 +21,15 @@ CREATE TABLE IF NOT EXISTS questions (
     reviewed_by    VARCHAR(64)  NOT NULL DEFAULT '',
     reviewed_at    TIMESTAMPTZ,
     tool_version   VARCHAR(64)  NOT NULL DEFAULT '',
+    source_hash    VARCHAR(64)  NOT NULL DEFAULT '',                  -- 标准化去重指纹
+    image_paths    TEXT         NOT NULL DEFAULT '',                  -- JSON 原图相对路径数组（原大小无损）
     created_at     TIMESTAMPTZ  NOT NULL DEFAULT now()
 );
 
 CREATE INDEX IF NOT EXISTS ix_questions_subject ON questions (subject, status);
 CREATE INDEX IF NOT EXISTS ix_questions_type ON questions (question_type, difficulty);
 CREATE INDEX IF NOT EXISTS ix_questions_knowledge ON questions (knowledge_point);
+CREATE INDEX IF NOT EXISTS ix_questions_source_hash ON questions (source_hash);
 
 -- 审题记录：只增不改，历史留痕（同一题可多次审）
 CREATE TABLE IF NOT EXISTS question_reviews (

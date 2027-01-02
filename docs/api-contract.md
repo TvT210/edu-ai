@@ -200,7 +200,11 @@
 | 方法 | 路径 | 请求要点 | 响应要点 | 状态 |
 | --- | --- | --- | --- | --- |
 | GET/POST | `/questions` | 筛选（学科/状态/题型/知识点）或录入（题干、选项、答案、分值、难度、知识点） | 题库列表 | ✅ 已实现 |
-| GET | `/questions/{id}` | — | 题目详情（含解析、知识点、难度、审题状态、**`figure` 配图**） | ✅ 已实现 |
+| GET | `/questions/{id}` | — | 题目详情（含解析、知识点、难度、审题状态、**`figure` 配图**、`images` 原图路径数组） | ✅ 已实现 |
+| POST | `/questions/import-pdf` | multipart：`file`(PDF)、`subject`、`material_id`、`created_by` | 一次导入：切题 → 标准化 → 去重 → PDF 原图**无损**抽取与题号绑定；返回 `imported`/`rejected`/`duplicates`/`images` | ✅ 已实现 |
+| GET | `/questions/matrix` | — | 题库矩阵统计（学科/题型/难度/知识点/状态/配图数），组卷直查、零模型调用 | ✅ 已实现 |
+| GET | `/questions/{id}/images` | — | 题目原图资产列表（原格式、原字节数、原像素宽高、`sha256`、下载地址） | ✅ 已实现 |
+| GET | `/question-images/{id}/raw` | — | 下载题库原图（按原始字节流返回，不缩放、不重编码） | ✅ 已实现 |
 | POST | `/questions/generate` | 知识点、难度、数量、题型、`provider`、`with_figure`（是否配图）、`figure_mode`(auto\|coordinate\|geometry) | `questions[]`（入库待审）、`rejected[]`（自检未过，**不入库**）、`figure_rejected[]`（图没过校验，**去掉图但题目入库**） | ✅ 已实现 |
 | GET | `/questions/{id}/selfcheck` | — | 自检结果（答案自洽/查重/难度/分值） | ✅ 已实现 |
 | POST | `/questions/{id}/review` | `reviewer`、`conclusion`(pass\|reject)、`comment`、可选修改 | 题目 + 审题记录 | ✅ 已实现 |
@@ -506,3 +510,4 @@
 | v0.1.15 | 2026-12-31 | 克隆协议补 `prompt_text`（样本转写文本，提升克隆相似度）；新增 CosyVoice 适配器 `tools/voice_adapter_cosyvoice.py` 与 GPU 部署文档 `deploy/voice-service.md` | A |
 | v0.1.16 | 2026-12-31 | 批改域落地（原属 B 线，B 暂由 A 代做）：作业布置/详情/提交（幂等键）、批改任务、结果、逐步依据（details+history）、教师复核留痕、错题本与重做；主观题参考分一律待复核，证据必须逐字来自作答 | A |
 | v0.1.17 | 2027-01-01 | 补 `GET /assignments`（可选 `class_id`/`subject`/`limit`），返回作业摘要列表（不含标准答案），闭环 O-13；新增 `GET /knowledge/mastery-cache`（看板直读缓存，缺失/过期自动回算），闭环 O-17 | A |
+| v0.1.18 | 2027-01-02 | 题库搭建（一次读题、组卷零重复读题）：新增 `POST /questions/import-pdf`（切题→标准化→去重校验→PDF 内嵌图片原始字节流无损抽取与题号绑定）、`GET /questions/matrix`（题库矩阵直查）、`GET /questions/{id}/images`、`GET /question-images/{id}/raw`；`questions` 增 `source_hash`/`image_paths`，新增 `question_images` 表 | A |

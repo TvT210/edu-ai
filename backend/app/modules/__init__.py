@@ -2,7 +2,12 @@
 
 from app.modules.ai import ai_router
 from app.modules.analytics import analytics_router
-from app.modules.exam import exports_router, papers_router, questions_router
+from app.modules.exam import (
+    exports_router,
+    papers_router,
+    question_image_router,
+    questions_router,
+)
 from app.modules.figure import figure_router
 from app.modules.grading import (
     assignments_router,
@@ -34,4 +39,5 @@ __all__ = [
     "questions_router",
     "papers_router",
     "exports_router",
+    "question_image_router",
 ]

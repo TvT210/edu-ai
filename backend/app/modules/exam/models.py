@@ -41,6 +41,29 @@ class Question(Base):
     reviewed_by: Mapped[str] = mapped_column(String(64), default="")
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     tool_version: Mapped[str] = mapped_column(String(64), default="")
+    source_hash: Mapped[str] = mapped_column(String(64), default="", index=True)  # 去重指纹
+    image_paths: Mapped[str] = mapped_column(Text, default="")  # JSON 原始图片相对路径数组
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class QuestionImage(Base):
+    """题目配图资产：PDF 内嵌图片的**原始字节流**，保留原大小与原格式。"""
+
+    __tablename__ = "question_images"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    question_id: Mapped[str] = mapped_column(String(32), default="", index=True)
+    material_id: Mapped[str] = mapped_column(String(32), default="", index=True)
+    page_no: Mapped[int] = mapped_column(Integer, default=0)
+    xref: Mapped[int] = mapped_column(Integer, default=0)
+    sha256: Mapped[str] = mapped_column(String(64), default="", index=True)
+    ext: Mapped[str] = mapped_column(String(16), default="")
+    width: Mapped[int] = mapped_column(Integer, default=0)
+    height: Mapped[int] = mapped_column(Integer, default=0)
+    size: Mapped[int] = mapped_column(Integer, default=0)
+    rel_path: Mapped[str] = mapped_column(String(255), default="")
+    bbox: Mapped[str] = mapped_column(Text, default="")  # JSON 页面坐标
+    question_number: Mapped[str] = mapped_column(String(16), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
 
