@@ -19,7 +19,9 @@ import time
 import wave
 from pathlib import Path
 
+import httpx
 import pytest
+import pytest_asyncio
 import uvicorn
 from fastapi import FastAPI, File, Form, UploadFile
 from fastapi.responses import Response
@@ -114,17 +116,21 @@ def adapter(tmp_path_factory):
     threading.Thread(target=adapter_server.run, daemon=True).start()
     _wait_port(adapter_port)
 
-    import httpx
-
-    client = httpx.AsyncClient(base_url=f"http://127.0.0.1:{adapter_port}", timeout=30)
-    yield {"client": client, "sample": str(sample), "store": store}
+    yield {"base_url": f"http://127.0.0.1:{adapter_port}", "sample": str(sample), "store": store}
 
     upstream.should_exit = True
     adapter_server.should_exit = True
 
 
-async def test_clone_then_tts_zero_shot(adapter):
-    client = adapter["client"]
+@pytest_asyncio.fixture
+async def client(adapter):
+    """每个用例在当前事件循环内创建并关闭连接，避免跨循环复用 httpx 连接池。"""
+
+    async with httpx.AsyncClient(base_url=adapter["base_url"], timeout=30) as http:
+        yield http
+
+
+async def test_clone_then_tts_zero_shot(adapter, client):
     CALLS.clear()
 
     cloned = await client.post(
@@ -161,8 +167,7 @@ async def test_clone_then_tts_zero_shot(adapter):
         assert wav.getsampwidth() == 2
 
 
-async def test_tts_without_transcript_uses_cross_lingual(adapter):
-    client = adapter["client"]
+async def test_tts_without_transcript_uses_cross_lingual(adapter, client):
     CALLS.clear()
 
     cloned = await client.post(
@@ -177,17 +182,14 @@ async def test_tts_without_transcript_uses_cross_lingual(adapter):
     assert CALLS[-1]["mode"] == "cross_lingual"
 
 
-async def test_unknown_voice_is_not_faked(adapter):
+async def test_unknown_voice_is_not_faked(adapter, client):
     """找不到样本 → 503，如实报错，不拿默认音色糊弄。"""
-
-    client = adapter["client"]
     resp = await client.post("/v1/tts", json={"text": "hi", "voice_id": "v-not-exist"})
     assert resp.status_code == 503
     assert "参考音频" in resp.json()["detail"]
 
 
-async def test_health_and_asr_degraded(adapter):
-    client = adapter["client"]
+async def test_health_and_asr_degraded(adapter, client):
 
     health = await client.get("/health")
     assert health.json()["engine"] == "cosyvoice"
