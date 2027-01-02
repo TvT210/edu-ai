@@ -18,6 +18,7 @@ import {
 import { findZeros, parabolaVertex, sampleCurve, substituteParams } from "./graph";
 import {
   mockAssignment,
+  mockAssignmentList,
   mockClassErrors,
   mockClassMastery,
   mockDetails,
@@ -70,7 +71,15 @@ export function mockGet(path: string): MockResult {
     if (id) return { found: true, data: mockImageTask(id) };
     return { found: true, data: mockImageList };
   }
-  if (base.startsWith("/api/v1/assignments")) return { found: true, data: mockAssignment };
+  if (base === "/api/v1/assignments") {
+    const classId = params.get("class_id");
+    const subject = params.get("subject");
+    const rows = mockAssignmentList.filter(
+      (row) => (!classId || row.class_id === classId) && (!subject || row.subject === subject),
+    );
+    return { found: true, data: rows };
+  }
+  if (base.startsWith("/api/v1/assignments/")) return { found: true, data: mockAssignment };
 
   // 学情域
   if (base.startsWith("/api/v1/students/me/mastery")) {

@@ -137,6 +137,18 @@ export type AssignmentItemOut = {
   difficulty?: string;
 };
 
+/** 作业列表摘要（GET /assignments，不含题目与标准答案）。 */
+export type AssignmentSummaryOut = {
+  id: string;
+  title: string;
+  subject: string;
+  class_id: string;
+  full_score: number;
+  status: string;
+  item_count: number;
+  created_at: string;
+};
+
 export type AssignmentOut = {
   id: string;
   title: string;

@@ -250,6 +250,34 @@ async def _setup(client) -> tuple[str, str]:
     return assignment_id, submitted.json()["data"]["grading_task_id"]
 
 
+async def test_list_assignments_filters_by_class_and_hides_answers(client):
+    """作业列表可按班级筛选，只返回摘要，不含题目与标准答案。"""
+
+    class_id = f"class-{uuid.uuid4().hex[:6]}"
+    payload = _assignment_payload(f"数学-{uuid.uuid4().hex[:6]}")
+    payload["class_id"] = class_id
+    created = await client.post("/api/v1/assignments", json=payload, headers=TEACHER)
+    assert created.json()["code"] == 0, created.text
+    assignment_id = created.json()["data"]["id"]
+
+    resp = await client.get(f"/api/v1/assignments?class_id={class_id}", headers=STUDENT)
+    assert resp.json()["code"] == 0, resp.text
+    items = resp.json()["data"]
+    assert len(items) == 1
+    row = items[0]
+    assert row["id"] == assignment_id
+    assert row["class_id"] == class_id
+    assert row["item_count"] == 3
+    assert row["full_score"] == 14.0
+    assert "items" not in row and "answer" not in row
+
+    other = await client.get(
+        f"/api/v1/assignments?class_id=class-none-{uuid.uuid4().hex[:6]}",
+        headers=STUDENT,
+    )
+    assert other.json()["data"] == []
+
+
 async def test_assignment_flow_result_and_details(client):
     _, task_id = await _setup(client)
 

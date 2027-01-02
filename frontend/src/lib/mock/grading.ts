@@ -7,6 +7,7 @@
 
 import type {
   AssignmentOut,
+  AssignmentSummaryOut,
   ClassErrorsOut,
   ClassMasteryOut,
   ErrorBookItemOut,
@@ -24,6 +25,29 @@ import type {
   TutorTurnOut,
   VoiceOut,
 } from "@/lib/types";
+
+export const mockAssignmentList: AssignmentSummaryOut[] = [
+  {
+    id: "assign-mock-001",
+    title: "第一章检测（数学）",
+    subject: "数学",
+    class_id: "class-01",
+    full_score: 14,
+    status: "published",
+    item_count: 3,
+    created_at: "2026-12-30T02:10:00Z",
+  },
+  {
+    id: "assign-mock-002",
+    title: "第二章巩固练习（数学）",
+    subject: "数学",
+    class_id: "class-01",
+    full_score: 10,
+    status: "published",
+    item_count: 2,
+    created_at: "2026-12-28T01:30:00Z",
+  },
+];
 
 export const mockAssignment: AssignmentOut = {
   id: "assign-mock-001",

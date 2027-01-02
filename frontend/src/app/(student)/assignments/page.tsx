@@ -10,6 +10,7 @@ import { GradingResultPanel } from "@/components/domain/grading/GradingResultPan
 import { newIdempotencyKey } from "@/components/domain/grading/gradingMeta";
 import {
   fetchAssignment,
+  fetchAssignments,
   fetchDetails,
   fetchResult,
   fetchTask,
@@ -25,27 +26,24 @@ import {
   ErrorState,
   Field,
   Progress,
+  Select,
   TextInput,
 } from "@/components/ui";
-import { ApiError, USE_MOCK } from "@/lib/api";
+import { ApiError } from "@/lib/api";
 import type {
   AssignmentOut,
+  AssignmentSummaryOut,
   GradingDetailsOut,
   GradingResultOut,
   GradingTaskOut,
 } from "@/lib/types";
 
-/**
- * mock 模式下的演示作业 ID。
- *
- * 真实后端目前只有 `GET /assignments/{id}`，没有"作业列表"接口，
- * 所以页面上让用户自己填 ID，不假装有列表接口。
- * mock 模式下后端会忽略 ID 直接返回演示作业，这里预填省一步操作。
- */
-const MOCK_ASSIGNMENT_ID = "assign-mock-001";
+/** 后端未提供列表或列表为空时的默认演示 ID（mock 模式预填）。 */
+const DEFAULT_ASSIGNMENT_ID = "assign-mock-001";
 
 export default function AssignmentsPage() {
-  const [assignmentId, setAssignmentId] = useState(MOCK_ASSIGNMENT_ID);
+  const [assignmentId, setAssignmentId] = useState(DEFAULT_ASSIGNMENT_ID);
+  const [assignmentList, setAssignmentList] = useState<AssignmentSummaryOut[]>([]);
   const [assignment, setAssignment] = useState<AssignmentOut | null>(null);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState("");
@@ -89,9 +87,28 @@ export default function AssignmentsPage() {
     }
   }, []);
 
-  // mock 模式下自动打开演示作业；真实后端没有作业列表接口，等用户自己填 ID
+  // 有作业列表接口时自动拉取并打开第一份；失败则保留手动输入 ID 的兜底路径
   useEffect(() => {
-    if (USE_MOCK) void loadAssignment(MOCK_ASSIGNMENT_ID);
+    let cancelled = false;
+    void (async () => {
+      try {
+        const rows = await fetchAssignments();
+        if (cancelled) return;
+        setAssignmentList(rows);
+        const first = rows[0];
+        if (first) {
+          setAssignmentId(first.id);
+          await loadAssignment(first.id);
+        } else {
+          await loadAssignment(DEFAULT_ASSIGNMENT_ID);
+        }
+      } catch {
+        if (!cancelled) await loadAssignment(DEFAULT_ASSIGNMENT_ID);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, [loadAssignment]);
 
   const pollTask = useCallback(async (taskId: string) => {
@@ -153,18 +170,48 @@ export default function AssignmentsPage() {
       <div className="grid gap-5">
         <Card
           title="选择作业"
-          description="页面不展示作业列表，需要填写老师给的作业 ID"
-          extra={<Badge tone="info">后端暂未提供作业列表接口</Badge>}
+          description="从作业列表里选一份，或填写老师给的作业 ID"
+          extra={
+            assignmentList.length > 0 ? (
+              <Badge tone="info">共 {assignmentList.length} 份作业</Badge>
+            ) : (
+              <Badge tone="warning">手动输入 ID</Badge>
+            )
+          }
         >
-          <div className="mb-4 flex items-start gap-2 rounded-md border border-info/25 bg-info-soft px-4 py-3">
-            <Info aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-info" />
-            <p className="text-sm text-fg/80">
-              真实后端目前只有单个作业查询接口（GET /assignments/&#123;id&#125;），没有作业列表接口，所以这里需要你填老师给的作业 ID；mock 模式已预填演示作业。
-            </p>
-          </div>
+          {assignmentList.length > 0 ? (
+            <div className="mb-4">
+              <Field label="作业列表" hint="选择后自动打开，不含标准答案。">
+                <Select
+                  aria-label="作业列表"
+                  value={assignmentList.some((row) => row.id === assignmentId) ? assignmentId : ""}
+                  onChange={(event) => {
+                    setAssignmentId(event.target.value);
+                    void loadAssignment(event.target.value);
+                  }}
+                >
+                  {!assignmentList.some((row) => row.id === assignmentId) ? (
+                    <option value="">自定义作业 ID</option>
+                  ) : null}
+                  {assignmentList.map((row) => (
+                    <option key={row.id} value={row.id}>
+                      {row.title} · {row.item_count} 题 / {row.full_score} 分
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            </div>
+          ) : (
+            <div className="mb-4 flex items-start gap-2 rounded-md border border-info/25 bg-info-soft px-4 py-3">
+              <Info aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-info" />
+              <p className="text-sm text-fg/80">
+                暂时没取到作业列表，可以直接填写老师给的作业 ID（mock 模式已预填演示作业）。
+              </p>
+            </div>
+          )}
           <div className="flex flex-wrap items-end gap-3">
             <div className="min-w-56 flex-1">
-              <Field label="作业 ID" hint="填老师给的作业 ID；mock 模式已预填演示作业。">
+              <Field label="作业 ID" hint="填老师给的作业 ID；也可以从上方列表选择。">
                 <TextInput
                   value={assignmentId}
                   placeholder="例如：assign-mock-001"

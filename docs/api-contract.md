@@ -115,6 +115,7 @@
 | 方法 | 路径 | 请求要点 | 响应要点 | 状态 |
 | --- | --- | --- | --- | --- |
 | POST | `/assignments` | 班级、题目列表、满分 | 作业 ID | ✅ 已实现 |
+| GET | `/assignments` | 可选 `class_id`、`subject`、`limit` | 作业列表（摘要，不含标准答案） | ✅ 已实现 |
 | GET | `/assignments/{id}` | — | 作业与题目（**不含标准答案**，学生端不外泄答案） | ✅ 已实现 |
 | POST | `/assignments/{id}/submissions` | JSON：`answers`（题号 → 作答）、可选 `idempotency_key` | 提交 ID、批改任务 ID | ✅ 已实现 |
 | GET | `/grading-tasks/{id}` | — | 状态、进度、是否降级 | ✅ 已实现 |
@@ -367,6 +368,7 @@
 | GET | `/knowledge/diagnoses` | `student_id`、`subject` | 归因：`items[]`（`point_id`/`level`/`causes[]`（`cause_point_id`/`reason`/`confidence`/`rule_id`）） | ✅ 已实现 |
 | POST | `/knowledge/plans` | `student_id`、`subject`、`kind`(preview\|review\|habit) | 计划：`items[]`（`type`/`title`/`reason`/`point_ids[]`/`actions[]`/`priority`/`due_hint`） | ✅ 已实现 |
 | GET | `/knowledge/plans` | `student_id`、`kind` | 已生成的计划列表 | ✅ 已实现 |
+| GET | `/knowledge/mastery-cache` | `student_id`、`subject`、`ttl_seconds` | 看板直读缓存：`cells[]`（掌握度/样本/进度/等级）、`summary`、`cache_hit`；缺失或过期自动回算并刷新 | ✅ 已实现 |
 
 **矩阵怎么算（确定性，可复算）**
 
@@ -503,3 +505,4 @@
 | v0.1.14 | 2026-12-30 | 声音克隆（`voice_profiles` + 四个接口 + 克隆协议 + 授权留痕与仅本人可用）；外教回复 SSE（`turns/stream`）；自然交流（`follow_up` + 提示词 v2：先答后纠错/追问/少打断）；PDF 按 layout 提取并带真实页码 | A |
 | v0.1.15 | 2026-12-31 | 克隆协议补 `prompt_text`（样本转写文本，提升克隆相似度）；新增 CosyVoice 适配器 `tools/voice_adapter_cosyvoice.py` 与 GPU 部署文档 `deploy/voice-service.md` | A |
 | v0.1.16 | 2026-12-31 | 批改域落地（原属 B 线，B 暂由 A 代做）：作业布置/详情/提交（幂等键）、批改任务、结果、逐步依据（details+history）、教师复核留痕、错题本与重做；主观题参考分一律待复核，证据必须逐字来自作答 | A |
+| v0.1.17 | 2027-01-01 | 补 `GET /assignments`（可选 `class_id`/`subject`/`limit`），返回作业摘要列表（不含标准答案），闭环 O-13；新增 `GET /knowledge/mastery-cache`（看板直读缓存，缺失/过期自动回算），闭环 O-17 | A |

@@ -7,6 +7,7 @@
 import { api } from "@/lib/api";
 import type {
   AssignmentOut,
+  AssignmentSummaryOut,
   ErrorBookItemOut,
   GradingDetailOut,
   GradingDetailsOut,
@@ -39,6 +40,33 @@ function toArray(value: unknown): unknown[] {
 }
 
 /* ---------- 作业 ---------- */
+
+/** 作业列表摘要（GET /assignments，支持按班级/学科筛选，不含标准答案）。 */
+export async function fetchAssignments(options?: {
+  classId?: string;
+  subject?: string;
+}): Promise<AssignmentSummaryOut[]> {
+  const params = new URLSearchParams();
+  if (options?.classId) params.set("class_id", options.classId);
+  if (options?.subject) params.set("subject", options.subject);
+  const query = params.toString();
+  const raw = await api.get<unknown>(`${BASE}/assignments${query ? `?${query}` : ""}`);
+  return toArray(raw).flatMap((item) => {
+    if (!isRecord(item)) return [];
+    return [
+      {
+        id: asText(item.id),
+        title: asText(item.title),
+        subject: asText(item.subject, "数学"),
+        class_id: asText(item.class_id),
+        full_score: asNumber(item.full_score),
+        status: asText(item.status, "published"),
+        item_count: asNumber(item.item_count),
+        created_at: asText(item.created_at),
+      },
+    ];
+  });
+}
 
 /** 作业详情（题目在 items 里，不含标准答案）。 */
 export async function fetchAssignment(assignmentId: string): Promise<AssignmentOut | null> {

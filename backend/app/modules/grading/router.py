@@ -65,6 +65,22 @@ async def create_assignment(
     )
 
 
+@assignments_router.get("")
+async def list_assignments(
+    class_id: str | None = Query(None),
+    subject: str | None = Query(None),
+    limit: int = Query(50, ge=1, le=100),
+    session: AsyncSession = Depends(get_session),
+):
+    """作业列表（摘要）：可按班级、学科筛选，不含题目与标准答案。"""
+
+    return ok(
+        await service.list_assignments(
+            session, class_id=class_id, subject=subject, limit=limit
+        )
+    )
+
+
 @assignments_router.get("/{assignment_id}")
 async def assignment_detail(
     assignment_id: str, session: AsyncSession = Depends(get_session)

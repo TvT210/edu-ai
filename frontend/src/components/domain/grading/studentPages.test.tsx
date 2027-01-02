@@ -53,6 +53,8 @@ describe("页面冒烟（mock 模式）", () => {
       expect(screen.getByText("第一章检测（数学）")).toBeInTheDocument();
     });
     expect(screen.getByText("提交并批改")).toBeInTheDocument();
+    expect(screen.getByLabelText("作业列表")).toBeInTheDocument();
+    expect(screen.getByText(/共 2 份作业/)).toBeInTheDocument();
   }, 60000);
 });
 

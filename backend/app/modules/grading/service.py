@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError, ErrorCode
@@ -106,6 +106,50 @@ async def create_assignment(
     assignment.full_score = total
     await session.commit()
     return assignment
+
+
+async def list_assignments(
+    session: AsyncSession,
+    *,
+    class_id: str | None = None,
+    subject: str | None = None,
+    limit: int = 50,
+) -> list[dict[str, Any]]:
+    """作业摘要列表（只给布置信息，不含题目与标准答案）。"""
+
+    stmt = select(Assignment)
+    if class_id:
+        stmt = stmt.where(Assignment.class_id == class_id)
+    if subject:
+        stmt = stmt.where(Assignment.subject == subject)
+    stmt = stmt.order_by(Assignment.created_at.desc(), Assignment.id).limit(
+        min(max(limit, 1), 100)
+    )
+    rows = list((await session.execute(stmt)).scalars().all())
+    ids = [row.id for row in rows]
+    counts: dict[str, int] = {}
+    if ids:
+        count_rows = (
+            await session.execute(
+                select(AssignmentItem.assignment_id, func.count(AssignmentItem.id))
+                .where(AssignmentItem.assignment_id.in_(ids))
+                .group_by(AssignmentItem.assignment_id)
+            )
+        ).all()
+        counts = {aid: int(total) for aid, total in count_rows}
+    return [
+        {
+            "id": row.id,
+            "title": row.title,
+            "subject": row.subject,
+            "class_id": row.class_id,
+            "full_score": row.full_score,
+            "status": row.status,
+            "item_count": counts.get(row.id, 0),
+            "created_at": row.created_at.isoformat() if row.created_at else "",
+        }
+        for row in rows
+    ]
 
 
 async def get_assignment(session: AsyncSession, assignment_id: str) -> Assignment:
